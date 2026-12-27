@@ -116,18 +116,3 @@ export async function procesarTicket(imagen, onProgreso = () => {}) {
     await worker.terminate();
   }
 }
-
-export async function leerQR(archivo) {
-  if (!('BarcodeDetector' in globalThis)) return null;
-  const detector = new BarcodeDetector({ formats: ['qr_code'] });
-  const bitmap = await createImageBitmap(archivo);
-  try {
-    const codigos = await detector.detect(bitmap);
-    if (!codigos.length) return null;
-    const valor = codigos[0].rawValue || '';
-    const cdc = valor.match(/\d{44}/);
-    return cdc ? cdc[0] : valor.slice(0, 120);
-  } finally {
-    bitmap.close();
-  }
-}

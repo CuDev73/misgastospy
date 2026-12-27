@@ -1,4 +1,5 @@
-import { procesarTicket, leerQR } from './ocr.js';
+import { procesarTicket } from './ocr.js';
+import { leerQR, iniciarEscanerQR } from './qr.js';
 
 const DB = 'gastos-local';
 const STORE = 'estado';
@@ -38,6 +39,8 @@ let filtroMov = 'todos';
 let ritmo = 'mensual';
 let flujo = 'mes';
 let esIngreso = false;
+let escanerQR = null;
+let qrEnMarcha = false;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -424,6 +427,7 @@ function detectarDuplicado(m) {
 /* ---------- Vistas y formularios ---------- */
 function mostrarVista(vista) {
   vistaActual = vista;
+  if (vista !== 'movimientos') detenerEscanerQR();
   ['panel', 'movimientos', 'fijos', 'ajustes'].forEach((v) => $(`vista-${v}`).classList.toggle('oculto', v !== vista));
   document.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('activa', b.dataset.vista === vista));
   if (vista === 'panel') renderPanel();
@@ -485,6 +489,43 @@ function exportarCSV() {
   aviso('Copia CSV descargada.');
 }
 
+function mostrarQR(texto) {
+  $('qr-crudo').textContent = `QR crudo: ${texto}`;
+  $('qr-crudo').classList.remove('oculto');
+  const cdc = String(texto).match(/\d{44}/);
+  const el = $('ticket-cdc');
+  if (cdc) {
+    el.innerHTML = `CDC detectado: <strong class="tabular">${esc(cdc[0])}</strong><br>Para contrastar el monto, consultalo en <a href="https://www.dnit.gov.py/web/e-kuatia" target="_blank" rel="noopener" class="texto-ok">e-Kuatia (DNIT)</a>.`;
+    el.classList.remove('oculto');
+  } else {
+    el.classList.add('oculto'); el.textContent = '';
+  }
+  $('ticket-estado').textContent = 'QR leído.';
+}
+function detenerEscanerQR() {
+  if (escanerQR) { escanerQR.detener(); escanerQR = null; }
+  qrEnMarcha = false;
+  $('qr-en-vivo').classList.add('oculto');
+  $('qr-camara').textContent = 'Escanear QR en vivo';
+}
+async function alternarEscanerQR() {
+  if (qrEnMarcha) return detenerEscanerQR();
+  if (!navigator.mediaDevices?.getUserMedia) return aviso('Este navegador no permite abrir la cámara acá.');
+  qrEnMarcha = true;
+  $('qr-en-vivo').classList.remove('oculto');
+  $('qr-camara').textContent = 'Detener cámara';
+  $('ticket-estado').textContent = 'Buscando QR frente a la cámara…';
+  try {
+    escanerQR = await iniciarEscanerQR($('qr-video'), {
+      onCodigo: (texto) => { detenerEscanerQR(); mostrarQR(texto); },
+      onError: () => { detenerEscanerQR(); $('ticket-estado').textContent = 'No se pudo leer el QR con la cámara.'; },
+    });
+  } catch {
+    detenerEscanerQR();
+    $('ticket-estado').textContent = 'No se pudo abrir la cámara. Revisá el permiso o usá una foto del QR.';
+  }
+}
+
 function enlazar() {
   document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => mostrarVista(b.dataset.vista)));
   $('alternar-modo').addEventListener('click', async () => {
@@ -496,8 +537,9 @@ function enlazar() {
   $('accion-escanear').addEventListener('click', () => { mostrarVista('movimientos'); abrirAlta('ticket'); });
   $('mov-nuevo').addEventListener('click', () => abrirAlta('manual'));
   $('mov-escanear').addEventListener('click', () => abrirAlta('ticket'));
-  $('cerrar-alta').addEventListener('click', () => $('panel-alta').classList.add('oculto'));
+  $('cerrar-alta').addEventListener('click', () => { detenerEscanerQR(); $('panel-alta').classList.add('oculto'); });
   document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.tab !== 'ticket') detenerEscanerQR();
     document.querySelectorAll('#pestañas-alta .tab-sup').forEach((x) => x.classList.toggle('activa', x === b));
     $('panel-manual').classList.toggle('oculto', b.dataset.tab !== 'manual');
     $('panel-ticket').classList.toggle('oculto', b.dataset.tab !== 'ticket');
@@ -582,20 +624,21 @@ function enlazar() {
     }
     e.target.value = '';
   });
-  $('leer-qr').addEventListener('click', () => {
-    const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*';
-    input.addEventListener('change', async () => {
-      const archivo = input.files?.[0]; if (!archivo) return;
-      try {
-        const cdc = await leerQR(archivo); const el = $('ticket-cdc');
-        if (cdc) {
-          el.innerHTML = `CDC detectado: <strong class="tabular">${esc(cdc)}</strong><br>Para contrastar el monto, consultalo en <a href="https://www.dnit.gov.py/web/e-kuatia" target="_blank" rel="noopener" class="texto-ok">e-Kuatia (DNIT)</a>.`;
-          el.classList.remove('oculto'); $('ticket-estado').textContent = 'QR leído sin OCR.';
-        } else $('ticket-estado').textContent = 'No se detectó ningún QR en la imagen.';
-      } catch { $('ticket-estado').textContent = 'La lectura de QR no está disponible en este navegador.'; }
-    });
-    input.click();
+  $('leer-qr').addEventListener('click', () => { detenerEscanerQR(); $('qr-archivo').click(); });
+  $('qr-archivo').addEventListener('change', async (e) => {
+    const archivo = e.target.files?.[0]; if (!archivo) return;
+    $('ticket-estado').textContent = 'Buscando QR en la foto…';
+    try {
+      const texto = await leerQR(archivo);
+      if (texto) mostrarQR(texto);
+      else $('ticket-estado').textContent = 'No se detectó ningún QR en la imagen.';
+    } catch {
+      $('ticket-estado').textContent = 'No se pudo leer el QR de la imagen en este navegador.';
+    }
+    e.target.value = '';
   });
+  $('qr-camara').addEventListener('click', alternarEscanerQR);
+  $('qr-detener').addEventListener('click', detenerEscanerQR);
   $('guardar-ticket').addEventListener('click', async () => {
     const monto = Number($('t-total').value);
     if (!monto || monto <= 0) return aviso('Confirmá el total antes de guardar.');
@@ -606,6 +649,7 @@ function enlazar() {
       notas: $('t-notas').value.trim(), origen: 'ticket', confianza: duda ? 'revisado' : 'confirmado',
     });
     await guardar();
+    detenerEscanerQR();
     $('revision-ticket').classList.add('oculto'); $('ticket-vista').classList.add('oculto');
     $('ticket-estado').textContent = ''; $('ticket-coherencia').textContent = '';
     $('panel-alta').classList.add('oculto');

@@ -177,8 +177,19 @@
           <p class="texto-small">Sacá una foto del ticket o elegila de la galería. La lectura se hace en tu celular, sin subirla a ningún servidor.</p>
           <input id="ticket-archivo" class="oculto" type="file" accept="image/*" capture="environment" />
           <label for="ticket-archivo" class="btn btn-primario bloque">Elegir o sacar foto</label>
-          <button class="btn btn-secundario bloque" id="leer-qr" type="button">Leer QR del KuDE (opcional)</button>
-          <p id="ticket-cdc" class="texto-small oculto"></p>
+          <div class="pila">
+            <div class="fila-botones">
+              <button class="btn btn-secundario" id="leer-qr" type="button">Leer QR de una foto</button>
+              <button class="btn btn-secundario" id="qr-camara" type="button">Escanear QR en vivo</button>
+              <input id="qr-archivo" class="oculto" type="file" accept="image/*" />
+            </div>
+            <div id="qr-en-vivo" class="qr-en-vivo oculto">
+              <video id="qr-video" class="qr-video" playsinline muted></video>
+              <button class="btn btn-secundario" id="qr-detener" type="button">Detener cámara</button>
+            </div>
+            <p id="qr-crudo" class="texto-small qr-crudo oculto"></p>
+            <p id="ticket-cdc" class="texto-small oculto"></p>
+          </div>
           <p id="ticket-estado" class="texto-small"></p>
           <img id="ticket-vista" class="ticket-vista oculto" alt="Vista previa del ticket" />
           <div id="revision-ticket" class="pila oculto">

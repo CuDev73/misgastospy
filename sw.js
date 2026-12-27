@@ -1,10 +1,12 @@
-const CACHE = 'gastos-v1';
+const CACHE = 'gastos-v2';
 const SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './ocr.js',
+  './qr.js',
+  './vendor/jsqr.min.js',
   './manifest.webmanifest',
   './icon.svg',
   './fonts/Inter-Variable.woff2',
