@@ -2,6 +2,12 @@
 
 App web progresiva (PWA) que funciona **sin cuentas**. Registrá gastos e ingresos en guaraníes, escaneá tickets con OCR local, leé el QR del KuDE, revisá los datos antes de guardar y seguí tu presupuesto mensual. Funciona offline después de la primera carga.
 
+## Usar / Instalar
+
+- **Usar en el navegador (PWA):** abrí la app publicada en GitHub Pages (si está habilitado): `https://cudev73.github.io/misgastospy/`. Desde ahí podés instalarla con “Agregar a pantalla de inicio” / “Instalar app”.
+- **Descargar:** bajá el ZIP desde [Code → Download ZIP](https://github.com/CuDev73/misgastospy/archive/refs/heads/master.zip) o desde [Releases](https://github.com/CuDev73/misgastospy/releases) (cuando haya una versión publicada).
+- **Ejecutar localmente:** ver abajo.
+
 ## Cómo probarla
 
 ```bash
