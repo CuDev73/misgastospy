@@ -1,15 +1,28 @@
-const CACHE = 'gastos-v6';
+const CACHE = 'gastos-v7';
 const SHELL = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './ocr.js',
-  './qr.js',
+  './css/tokens.css',
+  './css/styles.css',
+  './js/main.js',
+  './js/estado.js',
+  './js/db.js',
+  './js/cifrado.js',
+  './js/calculos.js',
+  './js/ui.js',
+  './js/apariencia.js',
+  './js/navegacion.js',
+  './js/eventos.js',
+  './js/ocr.js',
+  './js/qr.js',
+  './js/vistas/panel.js',
+  './js/vistas/movimientos.js',
+  './js/vistas/fijos.js',
+  './js/vistas/ajustes.js',
   './vendor/jsqr.min.js',
+  './assets/icon.svg',
+  './assets/fonts/Inter-Variable.woff2',
   './manifest.webmanifest',
-  './icon.svg',
-  './fonts/Inter-Variable.woff2',
 ];
 
 self.addEventListener('install', (e) => {

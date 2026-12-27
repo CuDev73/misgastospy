@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aNumero, buscarMontos, detectarTotal, detectarFecha, detectarIva, extraerItems, preprocesarPixeles } from '../ocr.js';
+import { aNumero, buscarMontos, detectarTotal, detectarFecha, detectarIva, extraerItems, preprocesarPixeles } from '../js/ocr.js';
 
 const TICKET_COHERENTE = [
   'SUPERSEIS',

@@ -32,7 +32,7 @@ with sync_playwright() as p:
           terminate: async () => {},
         }),
       };
-      const { procesarTicket } = await import('./ocr.js');
+      const { procesarTicket } = await import('./js/ocr.js');
       const r = await procesarTicket(c, () => {});
       return { params, dims, r };
     }""")

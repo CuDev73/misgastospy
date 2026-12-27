@@ -1,0 +1,127 @@
+import { $, esc, gs, aviso, tablaHtml } from '../ui.js';
+import { app } from '../estado.js';
+import { CATEGORIAS, INGRESOS, FRECUENCIAS, hoyISO, sugerirCategoria } from '../calculos.js';
+import { iniciarEscanerQR, parsearQRKuDE } from '../qr.js';
+export function renderMovimientos() {
+  const q = ($('buscar-mov').value || '').toLowerCase().trim();
+  const lista = app.estado.movimientos.filter((m) => {
+    if (app.filtroMov === 'gasto' || app.filtroMov === 'ingreso') return m.tipo === app.filtroMov;
+    if (app.filtroMov === 'ticket') return m.origen === 'ticket';
+    return true;
+  }).filter((m) => !q || `${m.comercio} ${m.categoria} ${m.notas} ${m.fecha}`.toLowerCase().includes(q));
+  $('tabla-movimientos').innerHTML = tablaHtml(lista, true);
+}
+
+export function llenarCategorias() {
+  const opciones = (l) => l.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  $('m-categoria').innerHTML = opciones(app.esIngreso ? INGRESOS : CATEGORIAS);
+  $('t-categoria').innerHTML = opciones(CATEGORIAS);
+  $('f-categoria').innerHTML = opciones(CATEGORIAS) + opciones(INGRESOS);
+  const ordenFrec = ['mensual', ...Object.keys(FRECUENCIAS).filter((f) => f !== 'mensual'), 'cada_x_dias'];
+  $('f-frecuencia').innerHTML = ordenFrec
+    .map((f, i) => `<option value="${f}"${i === 0 ? ' selected' : ''}>${f === 'cada_x_dias' ? 'Cada X días' : f.charAt(0).toUpperCase() + f.slice(1)}</option>`).join('');
+}
+
+export function aplicarTipoManual(tipo) {
+  app.esIngreso = tipo === 'ingreso';
+  $('m-tipo').value = app.esIngreso ? 'ingreso' : 'gasto';
+  document.querySelectorAll('#selector-tipo .tipo-opcion').forEach((b) => {
+    const activa = b.dataset.tipo === $('m-tipo').value;
+    b.classList.toggle('activa', activa);
+    b.setAttribute('aria-pressed', activa ? 'true' : 'false');
+  });
+  $('m-categoria').innerHTML = (app.esIngreso ? INGRESOS : CATEGORIAS)
+    .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+}
+
+export function abrirAlta(tab) {
+  $('panel-alta').classList.remove('oculto');
+  if (tab === 'manual') aplicarTipoManual('gasto');
+  document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.classList.toggle('activa', b.dataset.tab === tab));
+  $('panel-manual').classList.toggle('oculto', tab !== 'manual');
+  $('panel-ticket').classList.toggle('oculto', tab !== 'ticket');
+  $('titulo-alta').textContent = tab === 'ticket' ? 'Escanear ticket' : 'Nuevo movimiento';
+  $('panel-alta').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ---------- QR / ticket ---------- */
+export function pintarQRCrudo(texto, qr) {
+  $('qr-crudo').textContent = `QR crudo: ${texto}`;
+  $('qr-crudo').classList.remove('oculto');
+  const el = $('ticket-cdc');
+  if (qr) {
+    el.innerHTML = `QR KuDE reconocido · CDC <strong class="tabular">${esc(qr.cdc)}</strong><br>Emisión ${esc(qr.fecha || '—')} · RUC receptor ${esc(qr.rucReceptor || '—')} · RUC emisor ${esc(qr.rucEmisor)} · Total <strong class="tabular">${gs(qr.total)}</strong> · IVA ${gs(qr.totalIva)}<br><a href="https://ekuatia.set.gov.py/consultas/" target="_blank" rel="noopener" class="texto-ok">Consultar en e-Kuatia (DNIT)</a>`;
+  } else {
+    el.textContent = 'El QR se leyó, pero no es una URL KuDE de e-Kuatia reconocida. Solo se muestra el texto crudo.';
+  }
+  el.classList.remove('oculto');
+}
+
+export function actualizarCoherenciaTicket(r, qr) {
+  const el = $('ticket-coherencia');
+  const esperada = r ? (r.sumaEsperada ?? r.sumaCalculada) : null;
+  const totalOCR = r?.total ?? null;
+  if (qr) {
+    const partes = [`QR KuDE: total ${gs(qr.total)}, emisión ${qr.fecha || '—'}, RUC receptor ${qr.rucReceptor || '—'}, RUC emisor ${qr.rucEmisor}.`];
+    if (totalOCR != null && totalOCR !== qr.total) partes.push(`El OCR leyó ${gs(totalOCR)}; se usa el total del QR.`);
+    let ok = false;
+    if (esperada != null) {
+      ok = Math.abs(esperada - qr.total) <= Math.max(50, qr.total * 0.01);
+      partes.push(ok
+        ? `La suma de los ítems del OCR (${gs(esperada)}) coincide con el total del QR. Confirmá igualmente.`
+        : `La suma de los ítems del OCR (${gs(esperada)}) no coincide con el total del QR (${gs(qr.total)}). Revisá antes de guardar.`);
+    } else {
+      partes.push('No se pudo comprobar la suma de los ítems del OCR contra el QR; revisá antes de guardar.');
+    }
+    el.textContent = partes.join(' ');
+    el.className = `texto-small ${ok ? 'texto-ok' : 'texto-warn'}`;
+    return;
+  }
+  if (esperada != null && totalOCR != null) {
+    const ok = Math.abs(esperada - totalOCR) <= Math.max(50, totalOCR * 0.01);
+    el.textContent = ok
+      ? `La suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} coincide con el total. Confirmá igualmente los valores.`
+      : `Revisá: la suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} (${gs(esperada)}) no da el total (${gs(totalOCR)}). Corregí antes de guardar.`;
+    el.className = `texto-small ${ok ? 'texto-ok' : 'texto-warn'}`;
+  } else {
+    el.textContent = 'No se pudo comprobar la suma. Revisá el total antes de guardar.';
+    el.className = 'texto-small texto-warn';
+  }
+}
+
+export function mostrarQR(texto, aplicar = true) {
+  const qr = parsearQRKuDE(texto);
+  app.qrActual = qr;
+  pintarQRCrudo(texto, qr);
+  $('ticket-estado').textContent = qr ? 'QR KuDE leído.' : 'QR leído.';
+  if (!qr || !aplicar) return;
+  $('t-fecha').value = qr.fecha || $('t-fecha').value || hoyISO();
+  $('t-total').value = qr.total;
+  actualizarCoherenciaTicket(app.ocrActual, qr);
+  $('revision-ticket').classList.remove('oculto');
+}
+
+export function detenerEscanerQR() {
+  if (app.escanerQR) { app.escanerQR.detener(); app.escanerQR = null; }
+  app.qrEnMarcha = false;
+  $('qr-en-vivo').classList.add('oculto');
+  $('qr-camara').textContent = 'Escanear QR en vivo';
+}
+
+export async function alternarEscanerQR() {
+  if (app.qrEnMarcha) return detenerEscanerQR();
+  if (!navigator.mediaDevices?.getUserMedia) return aviso('Este navegador no permite abrir la cámara acá.');
+  app.qrEnMarcha = true;
+  $('qr-en-vivo').classList.remove('oculto');
+  $('qr-camara').textContent = 'Detener cámara';
+  $('ticket-estado').textContent = 'Buscando QR frente a la cámara…';
+  try {
+    app.escanerQR = await iniciarEscanerQR($('qr-video'), {
+      onCodigo: (texto) => { detenerEscanerQR(); mostrarQR(texto); },
+      onError: () => { detenerEscanerQR(); $('ticket-estado').textContent = 'No se pudo leer el QR con la cámara.'; },
+    });
+  } catch {
+    detenerEscanerQR();
+    $('ticket-estado').textContent = 'No se pudo abrir la cámara. Revisá el permiso o usá una foto del QR.';
+  }
+}

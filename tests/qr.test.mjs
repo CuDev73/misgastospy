@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hexATexto, parsearQRKuDE } from '../qr.js';
+import { hexATexto, parsearQRKuDE } from '../js/qr.js';
 
 // URL real de un KuDE de muestra (XML de SIFEN, con &amp; como aparece en el XML)
 const REAL_XML = 'https://ekuatia.set.gov.py/consultas/qr?nVersion=150&amp;Id=01004500920001001000044412023101012371729480&amp;dFeEmiDE=323032332d31302d31305431363a34373a3231&amp;dRucRec=1847534&amp;dTotGralOpe=60000.00000000&amp;dTotIVA=5455.00000000&amp;cItems=1&amp;DigestValue=6a547a395453316b4970717562612f56416a4b6a694d734f77615647727a435a76356c43304f7139305a6f3d&amp;IdCSC=0001&amp;cHashQR=9f21202d8a14aa5b8da8caa1208ab1a4d254082ef446cf0c72e9b9da442dc43c';
