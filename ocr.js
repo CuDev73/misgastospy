@@ -17,7 +17,7 @@ function cargarTesseract() {
   return cargando;
 }
 
-function aNumero(s) {
+export function aNumero(s) {
   let t = String(s || '').replace(/\s/g, '');
   // En Paraguay el punto suele separar miles: 1.200.000 -> 1200000
   if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
@@ -25,12 +25,12 @@ function aNumero(s) {
   const n = Number(t.replace(/[^\d.]/g, ''));
   return Number.isFinite(n) ? n : null;
 }
-function buscarMontos(texto) {
-  return [...String(texto).matchAll(/Gs\.?\s*([\d.,]+)|(?<![\d.,])([\d]{1,3}(?:\.\d{3})+|\d{3,})(?![\d.,])/gi)]
+export function buscarMontos(texto) {
+  return [...String(texto).matchAll(/Gs\.?\s*([\d.,]+)|(?<![\d.,/-])([\d]{1,3}(?:\.\d{3})+|\d{3,})(?![\d.,/-])/gi)]
     .map((m) => aNumero(m[1] || m[2]))
     .filter((n) => n != null && n >= 100);
 }
-function detectarTotal(lineas) {
+export function detectarTotal(lineas) {
   const clave = /(total|importe\s*a\s*pagar|a\s*pagar|neto\s*a\s*pagar|total\s*factura)/i;
   for (let i = lineas.length - 1; i >= 0; i--) {
     if (clave.test(lineas[i])) {
@@ -45,7 +45,7 @@ function detectarTotal(lineas) {
   const todos = buscarMontos(lineas.join('\n'));
   return todos.length ? Math.max(...todos) : null;
 }
-function detectarFecha(texto) {
+export function detectarFecha(texto) {
   const m = String(texto).match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})\b/);
   if (!m) return null;
   let [, d, mes, anio] = m.map(Number);
@@ -61,8 +61,17 @@ function detectarComercio(lineas) {
   }
   return '';
 }
-function extraerItems(lineas) {
-  const saltar = /(total|subtotal|iva|descuento|ruc|timbrado|cdc|fecha|hora|factura|e-kuatia|cambio|efectivo|tarjeta|credito|debito|cliente)/i;
+export function detectarIva(lineas) {
+  for (const l of lineas) {
+    if (/\biva\b/i.test(l)) {
+      const n = buscarMontos(l).filter((v) => v < 5000000);
+      if (n.length) return Math.min(...n);
+    }
+  }
+  return 0;
+}
+export function extraerItems(lineas) {
+  const saltar = /(total|subtotal|iva|descuento|ruc|timbrado|cdc|fecha|hora|factura|e-kuatia|cambio|efectivo|tarjeta|credito|debito|cliente|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})/i;
   const items = [];
   let suma = 0;
   for (const l of lineas) {
@@ -92,13 +101,16 @@ export async function procesarTicket(imagen, onProgreso = () => {}) {
     if (!texto) return { texto: '', items: [], sumaCalculada: null, total: null };
     const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const { items, suma } = extraerItems(lineas);
+    const iva = detectarIva(lineas);
     return {
       texto,
       comercio: detectarComercio(lineas),
       fecha: detectarFecha(texto),
       total: detectarTotal(lineas),
       items,
+      iva,
       sumaCalculada: suma,
+      sumaEsperada: suma != null ? suma + iva : null,
     };
   } finally {
     await worker.terminate();

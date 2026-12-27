@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0F4C5C" id="theme-color" />
-  <meta name="description" content="Registrá tus gastos y presupuesto. Tus datos quedan en tu celular." />
+  <meta name="theme-color" content="#0E8A47" id="theme-color" />
+  <meta name="description" content="Finanzas personales en guaraníes: gastos, tickets, fijos y presupuesto. Tus datos quedan en tu celular." />
   <title>Mis gastos</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -16,154 +16,314 @@
     <div class="bloqueo-caja">
       <div class="marca-mini" id="bloqueo-icono"></div>
       <h1 class="texto-h1" id="bloqueo-titulo">Mis gastos</h1>
-      <p class="texto-small muted">Ingresá tu contraseña para abrir.</p>
+      <p class="texto-small">Ingresá tu contraseña para abrir.</p>
       <form id="form-desbloqueo" class="pila">
         <input id="pin-entrada" class="input" type="password" autocomplete="current-password" placeholder="Contraseña" required />
         <p id="pin-error" class="texto-small texto-viejo oculto">Contraseña incorrecta.</p>
-        <button class="btn btn-primario" type="submit">Abrir</button>
+        <button class="btn btn-primario bloque" type="submit">Abrir</button>
       </form>
     </div>
   </div>
 
-  <main id="app" class="contenedor">
-    <header class="header">
+  <aside class="riel" aria-label="Navegación lateral">
+    <button class="item activa" data-vista="panel" type="button" title="Panel">P</button>
+    <button class="item" data-vista="movimientos" type="button" title="Movimientos">M</button>
+    <button class="item" data-vista="fijos" type="button" title="Fijos">F</button>
+    <button class="item" data-vista="ajustes" type="button" title="Ajustes">A</button>
+  </aside>
+
+  <main class="contenedor">
+    <div class="barra-superior">
       <div class="header-marca">
         <div class="marca-icono" id="icono-app"></div>
         <div>
-          <h1 class="texto-h1" id="nombre-app">Mis gastos</h1>
-          <p class="texto-small muted" id="fecha-hoy"></p>
+          <h1 class="texto-h2" id="nombre-app">Mis gastos</h1>
+          <p class="texto-small" id="fecha-hoy"></p>
         </div>
+      </div>
+      <div class="tabs-superiores" id="tabs-superiores">
+        <button class="tab-sup activa" data-vista="panel" type="button">Panel</button>
+        <button class="tab-sup" data-vista="movimientos" type="button">Movimientos</button>
+        <button class="tab-sup" data-vista="fijos" type="button">Fijos</button>
+        <button class="tab-sup" data-vista="ajustes" type="button">Ajustes</button>
       </div>
       <button class="btn-icono" id="alternar-modo" type="button" aria-label="Cambiar entre modo claro y oscuro" title="Modo claro u oscuro"></button>
-    </header>
+    </div>
 
-    <section id="vista-inicio" class="vista"></section>
-
-    <section id="vista-agregar" class="vista oculto">
-      <div class="pestañas" role="tablist">
-        <button class="pestaña activa" data-tab="manual" role="tab" type="button">Manual</button>
-        <button class="pestaña" data-tab="ticket" role="tab" type="button">Ticket</button>
-      </div>
-      <div id="panel-manual" class="card pila">
-        <div class="campo">
-          <label class="texto-small muted" for="m-tipo">Tipo</label>
-          <select id="m-tipo" class="input">
-            <option value="gasto">Gasto</option>
-            <option value="ingreso">Ingreso</option>
-          </select>
+    <!-- PANEL -->
+    <section id="vista-panel" class="vista">
+      <div class="encabezado-vista">
+        <div>
+          <h1 id="saludo">Buenas tardes</h1>
+          <p class="texto-small" id="periodo"></p>
         </div>
-        <div class="campo">
-          <label class="texto-small muted" for="m-monto">Monto en guaraníes</label>
-          <input id="m-monto" class="input precio" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required />
+        <div class="acciones">
+          <button class="btn btn-secundario" id="accion-escanear" type="button">Escanear ticket</button>
+          <button class="btn btn-primario" id="accion-nuevo" type="button">+ Nuevo movimiento</button>
         </div>
-        <div class="fila-2">
-          <div class="campo">
-            <label class="texto-small muted" for="m-comercio">Comercio o origen</label>
-            <input id="m-comercio" class="input" type="text" placeholder="Superseis, sueldo…" />
-          </div>
-          <div class="campo">
-            <label class="texto-small muted" for="m-categoria">Categoría</label>
-            <select id="m-categoria" class="input"></select>
-          </div>
-        </div>
-        <div class="campo">
-          <label class="texto-small muted" for="m-fecha">Fecha</label>
-          <input id="m-fecha" class="input" type="date" />
-        </div>
-        <button class="btn btn-primario" id="guardar-manual" type="button">Guardar</button>
       </div>
 
-      <div id="panel-ticket" class="pila oculto">
-        <div class="card pila">
-          <p class="texto-small muted">Sacá una foto del ticket o elegila de la galería. La lectura se hace en tu celular, sin subirla a ningún servidor.</p>
+      <div class="grid-panel">
+        <section class="card col-izq pila">
+          <div class="card-titulo"><h2 class="texto-h2">Disponible del mes</h2><span class="badge" id="badge-mes">Local</span></div>
+          <div>
+            <p class="texto-small">Presupuesto total</p>
+            <p class="monto-grande" id="kpi-presupuesto">₲ 0</p>
+          </div>
+          <div class="bloque-oscuro">
+            <p class="texto-small">Presupuesto después de fijos</p>
+            <p class="monto-grande" id="kpi-despues-fijos">₲ 0</p>
+            <p class="texto-small" id="kpi-comprometido-detalle">Comprometido: ₲ 0 · Pagado: ₲ 0</p>
+            <p class="texto-small" id="kpi-cuenta">Cuenta principal · Efectivo / Banco · sincronización local</p>
+          </div>
+          <div class="fila-2">
+            <div><p class="texto-small">Ingresos del mes</p><p class="tabular" id="kpi-ingresos">₲ 0</p></div>
+            <div><p class="texto-small">Gastado hasta hoy</p><p class="tabular" id="kpi-gastado">₲ 0</p></div>
+          </div>
+          <p class="texto-small" id="kpi-comparacion"></p>
+        </section>
+
+        <section class="card col-med pila">
+          <div class="card-titulo">
+            <h2 class="texto-h2">Ritmo de gasto</h2>
+            <div class="segmentado" id="toggle-ritmo">
+              <button data-ritmo="semanal" type="button">Semanal</button>
+              <button data-ritmo="mensual" class="activa" type="button">Mensual</button>
+            </div>
+          </div>
+          <div class="grafico-barras" id="grafico-barras"></div>
+          <div class="eje-x" id="eje-x"></div>
+          <p class="texto-small">Barras en miles de guaraníes. La barra verde marca el período actual.</p>
+        </section>
+
+        <div class="col-der">
+          <section class="card pila">
+            <div class="card-titulo">
+              <h2 class="texto-h2">Podés gastar hoy</h2>
+              <div class="segmentado" id="toggle-flujo">
+                <button data-flujo="mes" class="activa" type="button">Mes</button>
+                <button data-flujo="semana" type="button">Semana</button>
+              </div>
+            </div>
+            <p class="monto-grande" id="kpi-podes-gastar">₲ 0</p>
+            <p class="texto-small" id="kpi-podes-detalle">Presupuesto − comprometido − gastado</p>
+            <svg class="serie-area" id="serie-area" viewBox="0 0 300 96" preserveAspectRatio="none" aria-label="Saldo proyectado"></svg>
+          </section>
+
+          <section class="card pila">
+            <div class="card-titulo"><h2 class="texto-h2">Gastos fijos próximos</h2><button class="btn-texto" data-vista="fijos" type="button">Ver fijos</button></div>
+            <p class="monto-grande" id="kpi-comprometido">₲ 0</p>
+            <p class="texto-small" id="kpi-comprometido-sub">Próximos 15 días · 0 compromisos</p>
+            <div class="fila-iniciales" id="iniciales-fijos"></div>
+          </section>
+        </div>
+      </div>
+
+      <section class="card" style="margin-top:12px">
+        <div class="card-titulo"><h2 class="texto-h2">Historial reciente</h2><button class="btn-texto" data-vista="movimientos" type="button">Ver todos</button></div>
+        <div id="historial-reciente"></div>
+      </section>
+    </section>
+
+    <!-- MOVIMIENTOS -->
+    <section id="vista-movimientos" class="vista oculto">
+      <div class="encabezado-vista">
+        <div><h1>Movimientos</h1><p class="texto-small">Gastos, ingresos y tickets escaneados en tu dispositivo.</p></div>
+        <div class="acciones">
+          <button class="btn btn-secundario" id="mov-escanear" type="button">Escanear ticket</button>
+          <button class="btn btn-primario" id="mov-nuevo" type="button">+ Nuevo movimiento</button>
+        </div>
+      </div>
+
+      <div id="panel-alta" class="card pila oculto">
+        <div class="card-titulo">
+          <h2 class="texto-h2" id="titulo-alta">Nuevo movimiento</h2>
+          <button class="btn-texto" id="cerrar-alta" type="button">Cerrar</button>
+        </div>
+        <div class="pestañas" id="pestañas-alta">
+          <button class="tab-sup activa" data-tab="manual" type="button">Manual</button>
+          <button class="tab-sup" data-tab="ticket" type="button">Ticket</button>
+        </div>
+
+        <div id="panel-manual" class="pila">
+          <div class="fila-2">
+            <div class="campo">
+              <label class="texto-small" for="m-tipo">Tipo</label>
+              <select id="m-tipo" class="input"><option value="gasto">Gasto</option><option value="ingreso">Ingreso</option></select>
+            </div>
+            <div class="campo">
+              <label class="texto-small" for="m-monto">Monto en guaraníes</label>
+              <input id="m-monto" class="input precio" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required />
+            </div>
+          </div>
+          <div class="fila-2">
+            <div class="campo">
+              <label class="texto-small" for="m-comercio">Comercio o origen</label>
+              <input id="m-comercio" class="input" type="text" placeholder="Superseis, sueldo…" />
+            </div>
+            <div class="campo">
+              <label class="texto-small" for="m-categoria">Categoría</label>
+              <select id="m-categoria" class="input"></select>
+            </div>
+          </div>
+          <div class="campo">
+            <label class="texto-small" for="m-fecha">Fecha</label>
+            <input id="m-fecha" class="input" type="date" />
+          </div>
+          <button class="btn btn-primario" id="guardar-manual" type="button">Guardar</button>
+        </div>
+
+        <div id="panel-ticket" class="pila oculto">
+          <p class="texto-small">Sacá una foto del ticket o elegila de la galería. La lectura se hace en tu celular, sin subirla a ningún servidor.</p>
           <input id="ticket-archivo" class="oculto" type="file" accept="image/*" capture="environment" />
           <label for="ticket-archivo" class="btn btn-primario bloque">Elegir o sacar foto</label>
           <button class="btn btn-secundario bloque" id="leer-qr" type="button">Leer QR del KuDE (opcional)</button>
-          <p id="ticket-cdc" class="texto-small muted oculto"></p>
-          <p id="ticket-estado" class="texto-small muted"></p>
+          <p id="ticket-cdc" class="texto-small oculto"></p>
+          <p id="ticket-estado" class="texto-small"></p>
           <img id="ticket-vista" class="ticket-vista oculto" alt="Vista previa del ticket" />
-        </div>
-        <div id="revision-ticket" class="card pila oculto">
-          <h2 class="texto-h2">Revisá los datos</h2>
-          <p id="ticket-coherencia" class="texto-small"></p>
-          <div class="fila-2">
-            <div class="campo">
-              <label class="texto-small muted" for="t-comercio">Comercio</label>
-              <input id="t-comercio" class="input" type="text" />
+          <div id="revision-ticket" class="pila oculto">
+            <h2 class="texto-h2">Revisá los datos</h2>
+            <p id="ticket-coherencia" class="texto-small"></p>
+            <div class="fila-2">
+              <div class="campo"><label class="texto-small" for="t-comercio">Comercio</label><input id="t-comercio" class="input" type="text" /></div>
+              <div class="campo"><label class="texto-small" for="t-fecha">Fecha</label><input id="t-fecha" class="input" type="date" /></div>
             </div>
-            <div class="campo">
-              <label class="texto-small muted" for="t-fecha">Fecha</label>
-              <input id="t-fecha" class="input" type="date" />
+            <div class="fila-2">
+              <div class="campo"><label class="texto-small" for="t-total">Total</label><input id="t-total" class="input precio" type="number" min="1" step="1" inputmode="numeric" /></div>
+              <div class="campo"><label class="texto-small" for="t-categoria">Categoría</label><select id="t-categoria" class="input"></select></div>
             </div>
+            <div class="campo"><label class="texto-small" for="t-notas">Ítems detectados (opcional)</label><textarea id="t-notas" class="input" rows="3"></textarea></div>
+            <button class="btn btn-primario" id="guardar-ticket" type="button">Guardar gasto</button>
           </div>
-          <div class="fila-2">
-            <div class="campo">
-              <label class="texto-small muted" for="t-total">Total</label>
-              <input id="t-total" class="input precio" type="number" min="1" step="1" inputmode="numeric" />
-            </div>
-            <div class="campo">
-              <label class="texto-small muted" for="t-categoria">Categoría</label>
-              <select id="t-categoria" class="input"></select>
-            </div>
-          </div>
-          <div class="campo">
-            <label class="texto-small muted" for="t-notas">Ítems detectados (opcional)</label>
-            <textarea id="t-notas" class="input" rows="3"></textarea>
-          </div>
-          <button class="btn btn-primario" id="guardar-ticket" type="button">Guardar gasto</button>
         </div>
       </div>
+
+      <section class="card pila" style="margin-top:12px">
+        <div class="card-titulo">
+          <h2 class="texto-h2">Lista</h2>
+          <div class="segmentado" id="filtros-mov">
+            <button data-filtro="todos" class="activa" type="button">Todos</button>
+            <button data-filtro="gasto" type="button">Gastos</button>
+            <button data-filtro="ingreso" type="button">Ingresos</button>
+            <button data-filtro="ticket" type="button">Tickets OCR</button>
+          </div>
+        </div>
+        <input id="buscar-mov" class="input" type="search" placeholder="Buscar comercio, categoría o nota…" />
+        <div class="tabla-scroll" id="tabla-movimientos"></div>
+      </section>
     </section>
 
+    <!-- FIJOS -->
+    <section id="vista-fijos" class="vista oculto">
+      <div class="encabezado-vista">
+        <div><h1>Fijos y recurrentes</h1><p class="texto-small">Alquiler, servicios, suscripciones e ingresos que se repiten.</p></div>
+        <div class="acciones">
+          <button class="btn btn-secundario" id="activar-avisos" type="button">Activar avisos</button>
+          <button class="btn btn-primario" id="nuevo-fijo" type="button">+ Nuevo fijo</button>
+        </div>
+      </div>
+
+      <div class="fila-2" style="margin-bottom:12px">
+        <section class="card pila">
+          <h2 class="texto-h2">Compromiso mensual</h2>
+          <p class="monto-grande" id="fijos-compromiso">₲ 0</p>
+          <p class="texto-small" id="fijos-detalle">0 activos · 0% de los ingresos</p>
+        </section>
+        <section class="card pila">
+          <div class="card-titulo"><h2 class="texto-h2">Calendario del mes</h2><span class="texto-small" id="calendario-mes"></span></div>
+          <div class="calendario" id="calendario"></div>
+          <div class="fila-botones">
+            <span class="badge badge-ok">Pagado</span>
+            <span class="badge badge-warn">Próximo</span>
+            <span class="badge badge-danger">Vencido</span>
+          </div>
+        </section>
+      </div>
+
+      <div id="panel-fijo" class="card pila oculto">
+        <div class="card-titulo"><h2 class="texto-h2" id="titulo-fijo">Nuevo recurrente</h2><button class="btn-texto" id="cerrar-fijo" type="button">Cerrar</button></div>
+        <input id="f-id" type="hidden" />
+        <div class="fila-2">
+          <div class="campo"><label class="texto-small" for="f-nombre">Nombre</label><input id="f-nombre" class="input" type="text" placeholder="Alquiler, Netflix…" /></div>
+          <div class="campo"><label class="texto-small" for="f-tipo">Tipo</label>
+            <select id="f-tipo" class="input"><option value="fijo">Fijo exacto</option><option value="variable">Variable estimado</option><option value="suscripcion">Suscripción</option><option value="ingreso">Ingreso recurrente</option></select>
+          </div>
+        </div>
+        <div class="fila-3">
+          <div class="campo"><label class="texto-small" for="f-monto">Monto (₲)</label><input id="f-monto" class="input precio" type="number" min="1" step="1000" inputmode="numeric" /></div>
+          <div class="campo"><label class="texto-small" for="f-frecuencia">Frecuencia</label>
+            <select id="f-frecuencia" class="input"><option value="mensual">Mensual</option><option value="semanal">Semanal</option><option value="quincenal">Quincenal</option><option value="bimestral">Bimestral</option><option value="trimestral">Trimestral</option><option value="semestral">Semestral</option><option value="anual">Anual</option><option value="cada_x_dias">Cada X días</option></select>
+          </div>
+          <div class="campo"><label class="texto-small" for="f-dia">Día de pago (1–31, -1 = último)</label><input id="f-dia" class="input" type="number" min="-1" max="31" value="5" /></div>
+        </div>
+        <div class="fila-2">
+          <div class="campo"><label class="texto-small" for="f-comercio">Comercio</label><input id="f-comercio" class="input" type="text" /></div>
+          <div class="campo"><label class="texto-small" for="f-categoria">Categoría</label><select id="f-categoria" class="input"></select></div>
+        </div>
+        <div class="campo"><label class="texto-small" for="f-notas">Notas</label><input id="f-notas" class="input" type="text" /></div>
+        <div class="fila-botones">
+          <label class="texto-small"><input id="f-autopost" type="checkbox" /> Anotar automáticamente</label>
+          <label class="texto-small"><input id="f-activo" type="checkbox" checked /> Activo</label>
+        </div>
+        <button class="btn btn-primario" id="guardar-fijo" type="button">Guardar fijo</button>
+      </div>
+
+      <section class="card pila">
+        <h2 class="texto-h2">Recurrentes</h2>
+        <div id="lista-recurrentes"></div>
+      </section>
+    </section>
+
+    <!-- AJUSTES -->
     <section id="vista-ajustes" class="vista oculto pila">
       <div class="card pila">
         <h2 class="texto-h2">Apariencia</h2>
         <div class="campo">
-          <label class="texto-small muted" for="aj-nombre">Nombre de la app</label>
+          <label class="texto-small" for="aj-nombre">Nombre de la app</label>
           <input id="aj-nombre" class="input" type="text" maxlength="28" placeholder="Mis gastos" />
         </div>
         <div class="campo">
-          <span class="texto-small muted">Modo</span>
-          <div class="opciones" id="opciones-modo">
-            <button class="opcion" data-modo="claro" type="button">Claro</button>
-            <button class="opcion" data-modo="oscuro" type="button">Oscuro</button>
-            <button class="opcion" data-modo="sistema" type="button">Sistema</button>
+          <span class="texto-small">Modo</span>
+          <div class="segmentado" id="opciones-modo">
+            <button data-modo="claro" type="button">Claro</button>
+            <button data-modo="oscuro" type="button">Oscuro</button>
+            <button data-modo="sistema" type="button">Sistema</button>
           </div>
         </div>
         <div class="campo">
-          <span class="texto-small muted">Paleta</span>
+          <span class="texto-small">Paleta</span>
           <div class="paletas" id="opciones-paleta"></div>
         </div>
         <div class="campo oculto" id="campo-acento">
-          <label class="texto-small muted" for="aj-acento">Color de acento</label>
+          <label class="texto-small" for="aj-acento">Color de acento</label>
           <input id="aj-acento" class="input" type="color" />
         </div>
         <div class="campo">
-          <span class="texto-small muted">Ícono</span>
+          <span class="texto-small">Ícono</span>
           <div class="fila-icono">
             <div class="marca-icono" id="vista-icono"></div>
             <input id="aj-icono" class="oculto" type="file" accept="image/*" />
             <label for="aj-icono" class="btn btn-secundario">Elegir imagen</label>
             <button class="btn-texto" id="quitar-icono" type="button">Quitar</button>
           </div>
-          <p class="texto-small muted">Se guarda reducido en tu celular.</p>
+          <p class="texto-small">Se guarda reducido en tu celular.</p>
         </div>
       </div>
 
       <div class="card pila">
         <h2 class="texto-h2">Presupuesto y seguridad</h2>
         <div class="campo">
-          <label class="texto-small muted" for="aj-presupuesto">Presupuesto mensual total (Gs.)</label>
+          <label class="texto-small" for="aj-presupuesto">Presupuesto mensual total (₲)</label>
           <input id="aj-presupuesto" class="input precio" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" />
         </div>
         <div class="campo">
-          <span class="texto-small muted">Presupuesto por categoría (Gs. al mes)</span>
+          <span class="texto-small">Presupuesto por categoría (₲ al mes)</span>
           <div id="presupuestos-categoria" class="pila"></div>
         </div>
         <div class="campo">
-          <label class="texto-small muted" for="aj-clave">Contraseña (opcional)</label>
+          <label class="texto-small" for="aj-clave">Contraseña (opcional)</label>
           <input id="aj-clave" class="input" type="password" autocomplete="new-password" placeholder="Nueva contraseña" />
-          <p class="texto-small muted">Cifra tus datos en el celular. Si la olvidás, no hay forma de recuperarlos: habría que borrar la app y empezar de nuevo.</p>
+          <p class="texto-small">Cifra tus datos con AES-GCM en este dispositivo. Si la olvidás, no hay forma de recuperarlos: habría que borrar la app y empezar de nuevo.</p>
           <div class="fila-botones">
             <button class="btn btn-secundario" id="activar-clave" type="button">Activar o cambiar</button>
             <button class="btn-texto" id="desactivar-clave" type="button">Desactivar</button>
@@ -173,7 +333,7 @@
 
       <div class="card pila">
         <h2 class="texto-h2">Tus datos</h2>
-        <p class="texto-small muted">Nada sale de este dispositivo. Exportá una copia antes de cambiar de celular.</p>
+        <p class="texto-small">Nada sale de este dispositivo. Exportá una copia antes de cambiar de celular.</p>
         <div class="fila-botones">
           <button class="btn btn-secundario" id="exportar-json" type="button">Exportar JSON</button>
           <button class="btn btn-secundario" id="exportar-csv" type="button">Exportar CSV</button>
@@ -185,8 +345,9 @@
     </section>
 
     <nav class="barra-inferior" aria-label="Navegación principal">
-      <button class="nav-item activa" data-vista="inicio" type="button">Inicio</button>
-      <button class="nav-item" data-vista="agregar" type="button">Agregar</button>
+      <button class="nav-item activa" data-vista="panel" type="button">Panel</button>
+      <button class="nav-item" data-vista="movimientos" type="button">Movimientos</button>
+      <button class="nav-item" data-vista="fijos" type="button">Fijos</button>
       <button class="nav-item" data-vista="ajustes" type="button">Ajustes</button>
     </nav>
   </main>

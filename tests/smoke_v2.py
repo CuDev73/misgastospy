@@ -1,0 +1,154 @@
+from playwright.sync_api import sync_playwright
+
+errores = []
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True)
+    ctx = browser.new_context(accept_downloads=True, viewport={"width": 390, "height": 844})
+    page = ctx.new_page()
+    page.on("pageerror", lambda e: errores.append(f"pageerror: {e}"))
+    page.on("console", lambda m: errores.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+    page.goto("http://127.0.0.1:8080", wait_until="networkidle")
+
+    # 4 secciones
+    for vista in ["panel", "movimientos", "fijos", "ajustes"]:
+        page.click(f'.barra-inferior [data-vista="{vista}"]')
+        assert page.is_visible(f"#vista-{vista}"), vista
+    print("OK 4 secciones")
+
+    # Alta manual
+    page.click('.barra-inferior [data-vista="movimientos"]')
+    page.click("#mov-nuevo")
+    page.fill("#m-monto", "12500")
+    page.fill("#m-comercio", "Superseis")
+    assert page.input_value("#m-categoria") == "Alimentos"
+    page.click("#guardar-manual")
+    assert page.is_visible("#vista-panel"), f"errores: {errores} | aviso: {page.inner_text('#aviso')}"
+    assert "₲ 12.500" in page.inner_text("#kpi-gastado"), page.inner_text("#kpi-gastado")
+    print("OK alta manual + categoria por reglas + formato ₲")
+
+    # Fijo con auto-post
+    page.click('.barra-inferior [data-vista="fijos"]')
+    page.click("#nuevo-fijo")
+    hoy = page.evaluate("new Date().getDate()")
+    page.fill("#f-nombre", "Alquiler")
+    page.fill("#f-monto", "250000")
+    page.fill("#f-dia", str(hoy))
+    page.select_option("#f-tipo", "fijo")
+    page.check("#f-autopost")
+    page.click("#guardar-fijo")
+    page.wait_for_selector("#lista-recurrentes >> text=Alquiler")
+    page.click('.barra-inferior [data-vista="panel"]')
+    # presupuesto 300000 => comprometido 250000, gastado 12500 + autopost 250000 = 262500 => podes gastar 37500
+    page.click('.barra-inferior [data-vista="ajustes"]')
+    page.fill("#aj-presupuesto", "300000")
+    page.locator("#aj-presupuesto").dispatch_event("change")
+    page.click('.barra-inferior [data-vista="panel"]')
+    assert "₲ 250.000" in page.inner_text("#kpi-comprometido"), page.inner_text("#kpi-comprometido")
+    assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar"), page.inner_text("#kpi-podes-gastar")
+    print("OK fijos + comprometido + 'Podés gastar hoy' descuenta fijos y gastos")
+
+    # Sin duplicados al recargar
+    page.reload(wait_until="networkidle")
+    n = page.evaluate("""async () => {
+      const db = await new Promise(r=>{const q=indexedDB.open('gastos-local',1);q.onsuccess=()=>r(q.result)});
+      const reg = await new Promise(r=>{const q=db.transaction('estado','readonly').objectStore('estado').get('principal');q.onsuccess=()=>r(q.result)});
+      return reg.datos.movimientos.length;
+    }""")
+    assert n == 2, f"esperaba 2 movimientos sin duplicar auto-post, hubo {n}"
+    print("OK auto-post idempotente (sin duplicados tras recarga)")
+
+    # Filtros y busqueda
+    page.click('.barra-inferior [data-vista="movimientos"]')
+    page.click('#filtros-mov [data-filtro="ingreso"]')
+    assert "No hay movimientos" in page.inner_text("#tabla-movimientos")
+    page.click('#filtros-mov [data-filtro="todos"]')
+    page.fill("#buscar-mov", "Superseis")
+    assert "Superseis" in page.inner_text("#tabla-movimientos")
+    assert "Alquiler" not in page.inner_text("#tabla-movimientos")
+    print("OK filtros y busqueda")
+
+    # Estetica: bordes rectos + tabular-nums
+    radio = page.evaluate("getComputedStyle(document.querySelector('.card')).borderRadius")
+    assert radio == "0px", radio
+    tabular = page.evaluate("getComputedStyle(document.querySelector('#kpi-gastado')).fontVariantNumeric")
+    assert "tabular-nums" in tabular, tabular
+    print("OK bordes 0px + tabular-nums")
+
+    # Personalizacion
+    page.click("#alternar-modo")
+    assert page.get_attribute("html", "data-modo") == "oscuro"
+    page.click('.barra-inferior [data-vista="ajustes"]')
+    page.click('.paleta[data-paleta="vino"]')
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()") == "#7A3040"
+    page.fill("#aj-nombre", "Control")
+    assert page.title() == "Control"
+    print("OK modo oscuro + paleta + nombre")
+
+    # Export JSON y CSV (antes de cifrar y despues)
+    with page.expect_download() as j:
+        page.click("#exportar-json")
+    assert "recurrentes" in open(j.value.path(), encoding="utf-8").read()
+    with page.expect_download() as c:
+        page.click("#exportar-csv")
+    assert "12500" in open(c.value.path(), encoding="utf-8-sig").read()
+    print("OK exportar JSON y CSV")
+
+    # Cifrado y bloqueo
+    page.fill("#aj-clave", "1234")
+    page.click("#activar-clave")
+    page.wait_for_selector("text=Contraseña activa")
+    page.reload(wait_until="networkidle")
+    assert page.is_visible("#bloqueo")
+    page.fill("#pin-entrada", "9999")
+    page.click('#form-desbloqueo button[type=submit]')
+    page.wait_for_selector("#pin-error", state="visible", timeout=10000)
+    page.fill("#pin-entrada", "1234")
+    page.click('#form-desbloqueo button[type=submit]')
+    page.wait_for_selector("#bloqueo", state="hidden", timeout=10000)
+    assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar"), f"tras desbloquear: {page.inner_text('#kpi-podes-gastar')}"
+    print("OK cifrado + rechaza clave incorrecta + abre con correcta + persiste")
+
+    # Registro: el salt NO esta dentro del blob cifrado
+    meta = page.evaluate("""async () => {
+      const db = await new Promise(r=>{const q=indexedDB.open('gastos-local',1);q.onsuccess=()=>r(q.result)});
+      const reg = await new Promise(r=>{const q=db.transaction('estado','readonly').objectStore('estado').get('principal');q.onsuccess=()=>r(q.result)});
+      return {cifrado: reg.cifrado, saltLen: reg.salt?.length, ivLen: reg.iv?.length, datosEsArray: Array.isArray(reg.datos)};
+    }""")
+    assert meta == {"cifrado": True, "saltLen": 16, "ivLen": 12, "datosEsArray": True}, meta
+    print("OK salt en metadatos (16 bytes), IV 12 bytes, blob cifrado")
+
+    # Importar JSON (sin duplicar ids existentes)
+    page.click('.barra-inferior [data-vista="ajustes"]')
+    with page.expect_download() as j2:
+        page.click("#exportar-json")
+    ruta_json = j2.value.path()
+    page.set_input_files("#importar-archivo", ruta_json)
+    page.wait_for_selector("text=Importados 0 movimientos nuevos")
+    print("OK importar JSON sin duplicar")
+
+    # Offline real con Service Worker
+    page.evaluate("navigator.serviceWorker.ready")
+    page.wait_for_timeout(800)
+    ctx.set_offline(True)
+    page.reload(wait_until="domcontentloaded")
+    assert page.is_visible("#bloqueo"), "offline debe servir el app shell cacheado"
+    page.fill("#pin-entrada", "1234")
+    page.click('#form-desbloqueo button[type=submit]')
+    page.wait_for_selector("#bloqueo", state="hidden", timeout=10000)
+    assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar")
+    print("OK offline: Service Worker sirve app shell y IndexedDB conserva datos")
+    ctx.set_offline(False)
+
+    # Alerta de duplicado por monto+fecha+comercio
+    page.click('.barra-inferior [data-vista="movimientos"]')
+    page.click("#mov-nuevo")
+    page.fill("#m-monto", "12500")
+    page.fill("#m-comercio", "Superseis")
+    page.click("#guardar-manual")
+    page.wait_for_selector("text=coincide con un fijo auto-posteado")
+    print("OK alerta de duplicado por monto+fecha+comercio")
+
+    print("ERRORES DE CONSOLA:", errores if errores else "ninguno")
+    assert not errores, errores
+    browser.close()
+print("VERIFICACION PASO 2: exit 0")

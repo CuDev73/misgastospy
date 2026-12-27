@@ -1,0 +1,14 @@
+# Reglas y lecciones aprendidas
+
+Regla de ciclo: hipótesis → cambio mínimo → verificación con comando externo (exit 0) → registro.
+
+## Lecciones de bugs corregidos
+
+1. **Salt fuera del blob cifrado**: el salt de PBKDF2/AES-GCM va en metadatos legibles del registro IndexedDB (`registro.salt`), nunca dentro del JSON cifrado; si no, al recargar no se puede derivar la clave y el desbloqueo siempre falla.
+2. **Auto-post idempotente**: antes de insertar un movimiento de un recurrente con `autoPost`, verificar `recurrenteId + mes` ya registrado; de lo contrario cada recarga duplica el gasto.
+3. **No doble descuento de fijos**: «Podés gastar hoy» = presupuesto − compromiso efectivo (monto real si el fijo ya se pagó, estimación mensual si no) − gastos sin `recurrenteId`. Nunca restar el compromiso y además el movimiento auto-posteado.
+4. **Orden de opciones en frecuencia**: `mensual` debe ser la primera opción y `selected` del selector; si `semanal` queda por defecto, un fijo mensual se proyecta ×4,33.
+5. **Parser de tickets**: ignorar `DD/MM/AAAA`, RUC, timbrado, subtotal, IVA y total al sumar ítems; sumar el IVA detectado por separado antes de comparar con el total impreso (`suma + IVA` vs `total`, tolerancia 1% o ₲ 50).
+6. **Revisión humana obligatoria**: si el OCR no lee texto o no puede comprobar la suma, marcar el campo en ámbar y exigir que la persona confirme el total; jamás guardar un monto supuesto.
+7. **Pruebas Playwright**: usar viewport móvil (390×844) para ejercitar la barra inferior (≥900 px usa riel lateral), y `wait_for_selector` antes de assert sobre DOM actualizado por handlers `async`.
+8. **Sincronía de metadatos de cifrado**: al activar contraseña, esperar el aviso de confirmación antes de recargar en tests (PBKDF2 con 150.000 iteraciones es asíncrono).

@@ -4,39 +4,45 @@ const DB = 'gastos-local';
 const STORE = 'estado';
 const CLAVE_ESTADO = 'principal';
 
-const CATEGORIAS = ['Alimentos', 'Limpieza', 'Transporte', 'Salud', 'Hogar', 'Tecnología', 'Educación', 'Otro'];
+const CATEGORIAS = ['Alimentos', 'Limpieza', 'Transporte', 'Salud', 'Hogar', 'Tecnología', 'Educación', 'Suscripciones', 'Otro'];
 const INGRESOS = ['Sueldo', 'Venta', 'Otro ingreso'];
+const FRECUENCIAS = {
+  semanal: 52 / 12, quincenal: 26 / 12, mensual: 1, bimestral: 1 / 2,
+  trimestral: 1 / 3, semestral: 1 / 6, anual: 1 / 12,
+};
+const MESES_MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const REGLAS = [
-  [/superseis|el real|coto|sta\.? elena|ganadera|yeruti|tupi|mercado|abasto|despensa|panaderia|heladera|tomate|leche|arroz/i, 'Alimentos'],
+  [/netflix|spotify|gimnasio|youtube|disney|hbo|icloud|suscripcion/i, 'Suscripciones'],
+  [/superseis|el real|coto|sta\.? elena|ganadera|yeruti|tupi|mercado|abasto|panaderia|heladera|tomate|leche|arroz/i, 'Alimentos'],
   [/farmacia|medico|clinica|hospital|remedio|laboratorio/i, 'Salud'],
   [/taxi|uber|bolt|combustible|gasolina|pasaje|colectivo|estacionamiento|peaje/i, 'Transporte'],
-  [/bristol|nissei|tupi|chacomer|electromax|inverfin|electronico|celular|tv/i, 'Tecnología'],
+  [/bristol|nissei|chacomer|electromax|inverfin|electronico|celular|tv/i, 'Tecnología'],
   [/limpieza|detergente|jabon|desinfectante|papel higienico/i, 'Limpieza'],
   [/alquiler|luz|agua|internet|gas|condominio/i, 'Hogar'],
   [/curso|escuela|universidad|libro|matricula/i, 'Educación'],
 ];
-
 const PALETAS = {
+  quixotic: '#0E8A47',
   petroleo: '#0F4C5C',
   grafito: '#2F3E46',
-  verde: '#1B7F4B',
   vino: '#7A3040',
   personalizada: null,
 };
-
 const ICONO_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h12"/><path d="M4 12h8"/><path d="M4 17h16"/><path d="M17 8l3 3 3-3" transform="translate(-4 0)"/></svg>`;
 
 let estado = null;
 let claveActiva = null;
 let saltActivo = null;
+let vistaActual = 'panel';
+let filtroMov = 'todos';
+let ritmo = 'mensual';
+let flujo = 'mes';
+let esIngreso = false;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-function gs(n) {
-  if (n == null || Number.isNaN(Number(n))) return '—';
-  return 'Gs. ' + new Intl.NumberFormat('es-PY').format(Math.round(Number(n)));
-}
+const gs = (n) => (n == null || Number.isNaN(Number(n)) ? '—' : '₲ ' + new Intl.NumberFormat('es-PY').format(Math.round(Number(n))));
+const abreviado = (n) => `${Math.round(Number(n) / 1000)}k`;
 function hoyISO() {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -46,23 +52,26 @@ function nombreMes(iso) {
   const [a, m] = String(iso).split('-').map(Number);
   return new Intl.DateTimeFormat('es-PY', { month: 'long', year: 'numeric' }).format(new Date(a, m - 1, 1));
 }
+function mesAnterior(iso) {
+  const [a, m] = String(iso).split('-').map(Number);
+  const d = new Date(a, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 function sugerirCategoria(texto) {
   const t = String(texto || '');
   for (const [rx, cat] of REGLAS) if (rx.test(t)) return cat;
   return 'Alimentos';
 }
+function uuid() { return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
 function aviso(texto) {
   const el = $('aviso');
   el.textContent = texto;
   el.classList.remove('oculto');
   clearTimeout(aviso.t);
-  aviso.t = setTimeout(() => el.classList.add('oculto'), 3200);
-}
-function uuid() {
-  return (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  aviso.t = setTimeout(() => el.classList.add('oculto'), 3600);
 }
 
-/* ---------- IndexedDB + cifrado local opcional ---------- */
+/* ---------- IndexedDB + cifrado WebCrypto ---------- */
 function abrirDB() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 1);
@@ -73,32 +82,26 @@ function abrirDB() {
     req.onerror = () => reject(req.error);
   });
 }
-async function leerRegistro() {
-  const db = await abrirDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly');
-    const req = tx.objectStore(STORE).get(CLAVE_ESTADO);
+function leerRegistro() {
+  return abrirDB().then((db) => new Promise((resolve, reject) => {
+    const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(CLAVE_ESTADO);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
-  });
+  }));
 }
-async function escribirRegistro(registro) {
-  const db = await abrirDB();
-  return new Promise((resolve, reject) => {
+function escribirRegistro(registro) {
+  return abrirDB().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).put(registro, CLAVE_ESTADO);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
-  });
+  }));
 }
 async function derivarClave(password, salt) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
     { name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' },
-    base,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
   );
 }
 async function serializar(obj, clave, salt) {
@@ -112,31 +115,20 @@ async function deserializar(reg, clave) {
   if (!reg) return null;
   if (!reg.cifrado) return reg.datos;
   if (!clave) throw new Error('BLOQUEADO');
-  const clear = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: new Uint8Array(reg.iv) },
-    clave,
-    new Uint8Array(reg.datos)
-  );
+  const clear = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(reg.iv) }, clave, new Uint8Array(reg.datos));
   return JSON.parse(new TextDecoder().decode(clear));
 }
 async function guardar() {
-  const registro = await serializar(estado, claveActiva, saltActivo || []);
-  await escribirRegistro(registro);
+  await escribirRegistro(await serializar(estado, claveActiva, saltActivo || []));
 }
-
 function estadoInicial() {
   return {
     settings: {
-      nombre: 'Mis gastos',
-      modo: 'claro',
-      paleta: 'petroleo',
-      acento: '#0F4C5C',
-      icono: null,
-      presupuesto: 0,
-      presupuestosCategoria: {},
-      pin: null, // { salt: number[] }
+      nombre: 'Mis gastos', modo: 'claro', paleta: 'quixotic', acento: '#0E8A47',
+      icono: null, presupuesto: 0, presupuestosCategoria: {}, pin: null,
     },
     movimientos: [],
+    recurrentes: [],
   };
 }
 function normalizarEstado(datos) {
@@ -145,183 +137,308 @@ function normalizarEstado(datos) {
   return {
     settings: { ...base.settings, ...(datos.settings || {}) },
     movimientos: Array.isArray(datos.movimientos) ? datos.movimientos : [],
+    recurrentes: Array.isArray(datos.recurrentes) ? datos.recurrentes : [],
   };
 }
 
 /* ---------- Apariencia ---------- */
-function colorLegible(hex) {
-  const c = String(hex || '#0F4C5C').replace('#', '');
-  if (c.length !== 6) return '#FFFFFF';
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return lum > 0.58 ? '#1A1A1A' : '#FFFFFF';
+function hexRgb(hex) {
+  const c = String(hex || '#0E8A47').replace('#', '');
+  return c.length === 6 ? [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)) : [14, 138, 71];
+}
+function rgbHex(rgb) { return '#' + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join(''); }
+function mezclar(a, b, t) {
+  const x = hexRgb(a), y = hexRgb(b);
+  return rgbHex(x.map((v, i) => v * (1 - t) + y[i] * t));
 }
 function aplicarApariencia() {
   const s = estado.settings;
-  const modo = s.modo === 'sistema'
-    ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro')
-    : s.modo;
+  const modo = s.modo === 'sistema' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro') : s.modo;
   document.documentElement.dataset.modo = modo;
-  const acento = s.paleta === 'personalizada' ? (s.acento || '#0F4C5C') : PALETAS[s.paleta] || PALETAS.petroleo;
-  document.documentElement.style.setProperty('--acento', acento);
-  document.documentElement.style.setProperty('--sobre-acento', colorLegible(acento));
-  $('theme-color').setAttribute('content', acento);
+  const brand = s.paleta === 'personalizada' ? (s.acento || '#0E8A47') : (PALETAS[s.paleta] || PALETAS.quixotic);
+  const fondo = modo === 'oscuro' ? '#101316' : '#F4F5F7';
+  const root = document.documentElement.style;
+  root.setProperty('--brand', brand);
+  root.setProperty('--brand-hover', mezclar(brand, '#000000', 0.18));
+  root.setProperty('--brand-dark', mezclar(brand, '#000000', 0.14));
+  root.setProperty('--brand-soft', mezclar(brand, fondo, modo === 'oscuro' ? 0.78 : 0.88));
+  root.setProperty('--brand-soft-2', mezclar(brand, fondo, modo === 'oscuro' ? 0.55 : 0.62));
+  root.setProperty('--sobre-brand', mezclar(brand, '#FFFFFF', 0.72).toLowerCase() === '#ffffff' ? '#FFFFFF' : '#FFFFFF');
+  $('theme-color').setAttribute('content', brand);
 
   document.title = s.nombre || 'Mis gastos';
   $('nombre-app').textContent = s.nombre || 'Mis gastos';
   $('bloqueo-titulo').textContent = s.nombre || 'Mis gastos';
   $('fecha-hoy').textContent = new Intl.DateTimeFormat('es-PY', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-
-  const iconoHtml = s.icono
-    ? `<img src="${esc(s.icono)}" alt="Ícono de la app" />`
-    : ICONO_SVG;
+  const iconoHtml = s.icono ? `<img src="${esc(s.icono)}" alt="Ícono de la app" />` : ICONO_SVG;
   $('icono-app').innerHTML = iconoHtml;
   $('vista-icono').innerHTML = iconoHtml;
   $('bloqueo-icono').innerHTML = iconoHtml;
-
   $('alternar-modo').innerHTML = modo === 'oscuro'
-    ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>`
-    : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>`;
-
-  document.querySelectorAll('#opciones-modo .opcion').forEach((b) => b.classList.toggle('activa', b.dataset.modo === s.modo));
+    ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>`
+    : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>`;
+  document.querySelectorAll('#opciones-modo button').forEach((b) => b.classList.toggle('activa', b.dataset.modo === s.modo));
   document.querySelectorAll('#opciones-paleta .paleta').forEach((b) => b.classList.toggle('activa', b.dataset.paleta === s.paleta));
   $('campo-acento').classList.toggle('oculto', s.paleta !== 'personalizada');
-  $('aj-acento').value = s.acento || '#0F4C5C';
+  $('aj-acento').value = s.acento || '#0E8A47';
 }
-
 function reducirImagen(archivo, maxLado = 128) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(archivo);
     img.onload = () => {
-      const escala = Math.min(1, maxLado / Math.max(img.width, img.height));
+      const esc0 = Math.min(1, maxLado / Math.max(img.width, img.height));
       const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * escala);
-      canvas.height = Math.round(img.height * escala);
+      canvas.width = Math.round(img.width * esc0);
+      canvas.height = Math.round(img.height * esc0);
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
       resolve(canvas.toDataURL('image/png'));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la imagen.')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Imagen inválida')); };
     img.src = url;
   });
 }
 
-/* ---------- Vista Inicio ---------- */
-function movimientosDelMes(mes) {
-  return estado.movimientos
-    .filter((m) => mesDe(m.fecha) === mes)
-    .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.id).localeCompare(String(a.id)));
+/* ---------- Cálculos ---------- */
+function movsDelMes(mes) {
+  return estado.movimientos.filter((m) => mesDe(m.fecha) === mes)
+    .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 }
-function suma(lista, tipo) {
-  return lista.filter((m) => m.tipo === tipo).reduce((acc, m) => acc + Number(m.monto || 0), 0);
+const sumaTipo = (lista, tipo) => lista.filter((m) => m.tipo === tipo).reduce((a, m) => a + Number(m.monto || 0), 0);
+function monthlyAmount(r) {
+  const monto = Number(r.monto || 0);
+  if (r.frecuencia === 'cada_x_dias') return monto * 30 / Math.max(1, Number(r.cadaXdias || 30));
+  return monto * (FRECUENCIAS[r.frecuencia] ?? 1);
 }
-function renderInicio() {
+function comprometidoMes() {
+  // Si el fijo ya fue pagado este mes, se usa el monto real; si no, la estimación mensual.
+  // Así nunca se descuenta dos veces cuando hay auto-post o pago confirmado.
   const mes = hoyISO().slice(0, 7);
-  const actual = movimientosDelMes(mes);
-  const anterior = movimientosDelMes(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toISOString().slice(0, 7));
-  const gastos = suma(actual, 'gasto');
-  const ingresos = suma(actual, 'ingreso');
-  const saldo = ingresos - gastos;
-  const gastosAnt = suma(anterior, 'gasto');
-  const presupuesto = Number(estado.settings.presupuesto || 0);
-  const pct = presupuesto > 0 ? Math.round((gastos / presupuesto) * 100) : 0;
-
-  let diff = '';
-  if (gastosAnt > 0) {
-    const d = Math.round(((gastos - gastosAnt) / gastosAnt) * 100);
-    diff = `<p class="texto-small muted">${d === 0 ? 'Igual que' : (d > 0 ? `${d}% más que` : `${Math.abs(d)}% menos que`)} el mes anterior (${gs(gastosAnt)})</p>`;
-  }
-
-  const porCat = {};
-  const porComercio = {};
-  actual.filter((m) => m.tipo === 'gasto').forEach((m) => {
-    porCat[m.categoria] = (porCat[m.categoria] || 0) + Number(m.monto);
-    const c = m.comercio || 'Sin comercio';
-    porComercio[c] = (porComercio[c] || 0) + Number(m.monto);
-  });
-  const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
-  const comercios = Object.entries(porComercio).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const presupuestosCat = estado.settings.presupuestosCategoria || {};
-
-  const listaPorDia = {};
-  actual.forEach((m) => { (listaPorDia[m.fecha] ||= []).push(m); });
-  const dias = Object.keys(listaPorDia).sort().reverse();
-
-  $('vista-inicio').innerHTML = `
-    <div class="pila">
-      <section class="card pila">
-        <p class="texto-small muted">${esc(nombreMes(hoyISO()))}</p>
-        <div class="resumen">
-          <div><p class="texto-small muted">Gastos</p><p class="dato">${gs(gastos)}</p></div>
-          <div><p class="texto-small muted">Ingresos</p><p class="dato ${ingresos > 0 ? 'texto-barato' : ''}">${gs(ingresos)}</p></div>
-        </div>
-        <p class="texto-small">Saldo del mes: <strong class="tabular">${gs(saldo)}</strong></p>
-        ${diff}
-        ${presupuesto > 0 ? `
-          <div class="campo">
-            <p class="texto-small muted">Presupuesto: ${gs(presupuesto)} · ${pct}%</p>
-            <div class="barra-progreso ${pct > 100 ? 'excedida' : ''}"><div style="width:${Math.min(100, pct)}%"></div></div>
-            ${pct > 100 ? `<p class="texto-small texto-viejo">Pasaste el presupuesto en ${gs(gastos - presupuesto)}.</p>` : ''}
-          </div>` : ''}
-      </section>
-
-      ${cats.length ? `
-      <section class="card pila">
-        <h2 class="texto-h2">Por categoría</h2>
-        ${cats.map(([cat, val]) => {
-          const limite = Number(presupuestosCat[cat] || 0);
-          const excede = limite > 0 && val > limite;
-          return `<div>
-            <div style="display:flex;justify-content:space-between;gap:8px">
-              <span>${esc(cat)} ${excede ? '<span class="badge texto-viejo">Excedida</span>' : ''}</span>
-              <span class="tabular">${gs(val)}${limite > 0 ? `<span class="muted"> / ${gs(limite)}</span>` : ''}</span>
-            </div>
-            <div class="barra-progreso ${excede ? 'excedida' : ''}" style="margin-top:4px"><div style="width:${Math.min(100, gastos ? Math.round(val / gastos * 100) : 0)}%"></div></div>
-          </div>`;
-        }).join('')}
-      </section>` : ''}
-
-      ${comercios.length ? `
-      <section class="card pila">
-        <h2 class="texto-h2">Dónde gastaste más</h2>
-        ${comercios.map(([c, v]) => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(c)}</span><span class="tabular">${gs(v)}</span></div>`).join('')}
-      </section>` : ''}
-
-      <section class="card pila">
-        <h2 class="texto-h2">Movimientos</h2>
-        ${actual.length ? dias.map((dia) => `
-          <p class="dia">${esc(nombreMes(dia))} · ${esc(dia.slice(8, 10))}</p>
-          <ul class="lista">
-            ${listaPorDia[dia].map((m) => `
-              <li>
-                <div class="detalle">
-                  <div class="nombre">${esc(m.comercio || m.categoria)}</div>
-                  <div class="texto-small muted">${esc(m.categoria)}${m.origen === 'ticket' ? ' · ticket' : ''}${m.confianza === 'revisado' ? ' · <span class="texto-cuota">revisado</span>' : ''}</div>
-                  ${m.notas ? `<div class="texto-small muted" style="white-space:pre-wrap">${esc(String(m.notas).slice(0, 220))}</div>` : ''}
-                </div>
-                <div style="text-align:right">
-                  <div class="monto ${m.tipo === 'ingreso' ? 'ingreso' : ''}">${m.tipo === 'ingreso' ? '+' : '−'}${gs(m.monto)}</div>
-                  <button class="btn-texto" data-borrar="${esc(m.id)}" type="button">Borrar</button>
-                </div>
-              </li>`).join('')}
-          </ul>`).join('') : `
-          <p class="texto-small muted">Todavía no cargaste ningún movimiento. Agregá uno a mano o escaneá un ticket.</p>`}
-      </section>
-    </div>`;
+  return estado.recurrentes.filter((r) => r.activo && r.tipo !== 'ingreso')
+    .reduce((a, r) => {
+      const pago = estado.movimientos.find((m) => m.recurrenteId === r.id && mesDe(m.fecha) === mes);
+      return a + (pago ? Number(pago.monto) : monthlyAmount(r));
+    }, 0);
+}
+function diaDePago(r, anio, mes) {
+  const ultimo = new Date(anio, mes, 0).getDate();
+  return r.diaPago === -1 ? ultimo : Math.min(Math.max(1, Number(r.diaPago || 1)), ultimo);
+}
+function estadoFijoEnDia(r, iso) {
+  const [a, m, d] = iso.split('-').map(Number);
+  if (diaDePago(r, a, m) !== d) return null;
+  const pagado = estado.movimientos.some((mv) => mv.recurrenteId === r.id && mesDe(mv.fecha) === iso.slice(0, 7));
+  if (pagado) return 'pagado';
+  return iso < hoyISO() ? 'vencido' : 'proximo';
 }
 
-/* ---------- Navegación y formularios ---------- */
+/* ---------- Panel ---------- */
+function renderPanel() {
+  const mes = hoyISO().slice(0, 7);
+  const actual = movsDelMes(mes);
+  const gastos = sumaTipo(actual, 'gasto');
+  const ingresos = sumaTipo(actual, 'ingreso');
+  const presupuesto = Number(estado.settings.presupuesto || 0);
+  const comprometido = comprometidoMes();
+  const pagadoFijos = sumaTipo(actual.filter((m) => m.recurrenteId), 'gasto');
+  const gastosVariables = sumaTipo(actual.filter((m) => !m.recurrenteId), 'gasto');
+  const disponible = presupuesto - comprometido - gastosVariables;
+  const nombre = estado.settings.nombre || '';
+  const hora = new Date().getHours();
+  const saludo = hora < 12 ? 'Buenos días' : (hora < 20 ? 'Buenas tardes' : 'Buenas noches');
+  $('saludo').textContent = nombre && nombre !== 'Mis gastos' ? `${saludo}, ${nombre}` : saludo;
+  $('periodo').textContent = `${nombreMes(hoyISO())} · ${actual.length} movimientos`;
+  $('kpi-presupuesto').textContent = gs(presupuesto);
+  $('kpi-despues-fijos').textContent = gs(presupuesto - comprometido);
+  $('kpi-comprometido-detalle').textContent = `Comprometido: ${gs(comprometido)} · Pagado: ${gs(pagadoFijos)}`;
+  $('kpi-ingresos').textContent = gs(ingresos);
+  $('kpi-gastado').textContent = gs(gastos);
+  $('kpi-podes-gastar').textContent = gs(disponible);
+  $('kpi-podes-gastar').className = `monto-grande ${disponible < 0 ? 'texto-danger' : ''}`;
+  $('kpi-podes-detalle').textContent = 'Presupuesto − comprometido − gastado';
+  $('badge-mes').textContent = 'Sincronización local';
+
+  const ant = sumaTipo(movsDelMes(mesAnterior(mes)), 'gasto');
+  $('kpi-comparacion').textContent = ant > 0
+    ? `Gasto ${gastos >= ant ? `${Math.round((gastos - ant) / ant * 100)}% más` : `${Math.round((ant - gastos) / ant * 100)}% menos`} que el mes anterior (${gs(ant)}).`
+    : 'Todavía no hay datos del mes anterior para comparar.';
+
+  // Ritmo de gasto
+  const barras = [];
+  const etiquetas = [];
+  if (ritmo === 'mensual') {
+    const base = new Date().getFullYear(), m0 = new Date().getMonth();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(base, m0 - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      barras.push(sumaTipo(movsDelMes(key), 'gasto'));
+      etiquetas.push(MESES_MES[d.getMonth()]);
+    }
+  } else {
+    const hoy = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const fin = new Date(hoy.getTime() - i * 7 * 86400000);
+      const ini = new Date(fin.getTime() - 6 * 86400000);
+      barras.push(estado.movimientos.filter((m) => m.tipo === 'gasto' && m.fecha >= hoyISOde(ini) && m.fecha <= hoyISOde(fin))
+        .reduce((a, m) => a + Number(m.monto), 0));
+      etiquetas.push(`${ini.getDate()}/${ini.getMonth() + 1}`);
+    }
+  }
+  const max = Math.max(...barras, 1);
+  $('grafico-barras').innerHTML = barras.map((v, i) => {
+    const pct = Math.max(2, Math.round(v / max * 100));
+    return `<div class="barra ${i === barras.length - 1 ? 'actual' : ''}" style="height:${pct}%" title="${gs(v)}">${i === barras.length - 1 ? `<span class="valor">${gs(v)}</span>` : ''}</div>`;
+  }).join('');
+  $('eje-x').innerHTML = etiquetas.map((e) => `<span>${esc(e)}</span>`).join('');
+
+  // Serie de saldo proyectado
+  const dias = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+  const pts = [];
+  let acum = 0;
+  const porDia = {};
+  actual.filter((m) => m.tipo === 'gasto' && !m.recurrenteId).forEach((m) => { porDia[m.fecha] = (porDia[m.fecha] || 0) + Number(m.monto); });
+  for (let d = 1; d <= dias; d++) {
+    const iso = `${mes}-${String(d).padStart(2, '0')}`;
+    acum += porDia[iso] || 0;
+    const saldo = presupuesto - comprometido - acum - (iso > hoyISO() ? presupuesto * 0.02 * (d - Number(hoyISO().slice(8, 10))) / dias : 0);
+    pts.push([(d - 1) / Math.max(1, dias - 1) * 300, 90 - Math.max(0, Math.min(1, saldo / Math.max(1, presupuesto - comprometido))) * 78]);
+  }
+  const linea = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const area = `${linea} L300,96 L0,96 Z`;
+  const hoyIdx = Math.min(dias - 1, Number(hoyISO().slice(8, 10)) - 1);
+  const hoyX = pts[hoyIdx][0].toFixed(1);
+  $('serie-area').innerHTML = `<path d="${area}" fill="var(--brand-soft)"/><path d="${linea}" fill="none" stroke="var(--brand)" stroke-width="2"/><line x1="${hoyX}" y1="0" x2="${hoyX}" y2="96" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="3 3"/>`;
+
+  // Próximos fijos
+  $('kpi-comprometido').textContent = gs(comprometido);
+  const activos = estado.recurrentes.filter((r) => r.activo && r.tipo !== 'ingreso');
+  const prox15 = activos.slice().sort((a, b) => diaDePago(a, new Date().getFullYear(), new Date().getMonth() + 1) - diaDePago(b, new Date().getFullYear(), new Date().getMonth() + 1));
+  $('kpi-comprometido-sub').textContent = `Próximos 15 días · ${prox15.length} compromiso${prox15.length === 1 ? '' : 's'}`;
+  $('iniciales-fijos').innerHTML = prox15.slice(0, 8).map((r) => {
+    const iso = `${mes}-${String(diaDePago(r, new Date().getFullYear(), new Date().getMonth() + 1)).padStart(2, '0')}`;
+    const est = estadoFijoEnDia(r, iso) || 'proximo';
+    return `<span class="inicial ${est}" title="${esc(r.nombre)} · ${gs(r.monto)} · ${iso}">${esc(r.nombre.slice(0, 2).toUpperCase())}</span>`;
+  }).join('') || '<span class="texto-small">Sin fijos cargados</span>';
+
+  // Historial reciente
+  const recientes = estado.movimientos.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 6);
+  $('historial-reciente').innerHTML = recientes.length ? tablaHtml(recientes, false) : '<p class="texto-small">Todavía no cargaste ningún movimiento.</p>';
+}
+function hoyISOde(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+
+/* ---------- Tabla de movimientos ---------- */
+function tablaHtml(lista, completa = true) {
+  if (!lista.length) return '<p class="texto-small">No hay movimientos con este filtro.</p>';
+  return `<div class="tabla-scroll"><table class="tabla">
+    <thead><tr><th>Comercio / Concepto</th>${completa ? '<th>Fecha</th><th>Origen</th><th>Estado</th><th>Categoría</th>' : ''}<th class="derecha">Monto</th>${completa ? '<th></th>' : ''}</tr></thead>
+    <tbody>${lista.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).map((m) => `
+      <tr>
+        <td><strong>${esc(m.comercio || m.categoria)}</strong>${m.notas ? `<div class="texto-small">${esc(String(m.notas).slice(0, 90))}</div>` : ''}</td>
+        ${completa ? `<td>${esc(m.fecha)}</td>
+          <td><span class="badge">${m.origen === 'ticket' ? 'OCR' : (m.origen === 'recurrente' ? 'Recurrente' : 'Manual')}</span></td>
+          <td>${m.confianza === 'revisado' ? '<span class="badge badge-warn">Revisar suma</span>' : '<span class="badge badge-ok">Coherente</span>'}</td>
+          <td>${esc(m.categoria)}</td>` : ''}
+        <td class="derecha ${m.tipo === 'ingreso' ? 'texto-ok' : ''}">${m.tipo === 'ingreso' ? '+' : '−'}${gs(m.monto)}</td>
+        ${completa ? `<td class="derecha"><button class="btn-texto" data-borrar="${esc(m.id)}" type="button">Borrar</button></td>` : ''}
+      </tr>`).join('')}
+    </tbody></table></div>`;
+}
+function renderMovimientos() {
+  const q = ($('buscar-mov').value || '').toLowerCase().trim();
+  const lista = estado.movimientos.filter((m) => {
+    if (filtroMov === 'gasto' || filtroMov === 'ingreso') return m.tipo === filtroMov;
+    if (filtroMov === 'ticket') return m.origen === 'ticket';
+    return true;
+  }).filter((m) => !q || `${m.comercio} ${m.categoria} ${m.notas} ${m.fecha}`.toLowerCase().includes(q));
+  $('tabla-movimientos').innerHTML = tablaHtml(lista, true);
+}
+
+/* ---------- Fijos y recurrentes ---------- */
+function renderFijos() {
+  const comprometido = comprometidoMes();
+  const ingresos = sumaTipo(movsDelMes(hoyISO().slice(0, 7)), 'ingreso');
+  const activos = estado.recurrentes.filter((r) => r.activo);
+  $('fijos-compromiso').textContent = gs(comprometido);
+  $('fijos-detalle').textContent = `${activos.length} activos · ${ingresos > 0 ? Math.round(comprometido / ingresos * 100) : 0}% de los ingresos del mes`;
+  $('calendario-mes').textContent = nombreMes(hoyISO());
+
+  const [anio, mes] = hoyISO().slice(0, 7).split('-').map(Number);
+  const dias = new Date(anio, mes, 0).getDate();
+  const inicio = new Date(anio, mes - 1, 1).getDay();
+  const celdas = [];
+  for (let i = 0; i < inicio; i++) celdas.push('<div class="celda vacia"></div>');
+  for (let d = 1; d <= dias; d++) {
+    const iso = `${hoyISO().slice(0, 7)}-${String(d).padStart(2, '0')}`;
+    const estados = activos.map((r) => estadoFijoEnDia(r, iso)).filter(Boolean);
+    const clase = estados.includes('vencido') ? 'vencido' : (estados.includes('proximo') ? 'proximo' : (estados.includes('pagado') ? 'pagado' : ''));
+    celdas.push(`<div class="celda ${iso === hoyISO() ? '' : ''}"><span class="dia">${d}</span>${clase ? `<span class="marca ${clase}"></span>` : ''}</div>`);
+  }
+  $('calendario').innerHTML = celdas.join('');
+
+  $('lista-recurrentes').innerHTML = estado.recurrentes.length ? `<ul class="lista">${estado.recurrentes.map((r) => {
+    const pagado = estado.movimientos.some((m) => m.recurrenteId === r.id && mesDe(m.fecha) === hoyISO().slice(0, 7));
+    return `<li>
+      <div>
+        <strong>${esc(r.nombre)}</strong> ${r.activo ? '' : '<span class="badge">Pausado</span>'}
+        <div class="texto-small">${esc(r.frecuencia)} · día ${r.diaPago === -1 ? 'último' : r.diaPago} · ${esc(r.tipo)}${r.autoPost ? ' · auto' : ''}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="tabular"><strong>${gs(r.monto)}</strong> /mes: ${gs(monthlyAmount(r))}</div>
+        <div class="fila-botones" style="justify-content:flex-end;margin-top:4px">
+          ${!pagado && r.tipo !== 'ingreso' ? `<button class="btn-texto" data-pagar="${esc(r.id)}" type="button">Confirmar pago</button>` : (pagado ? '<span class="badge badge-ok">Pagado</span>' : '')}
+          <button class="btn-texto" data-editar="${esc(r.id)}" type="button">Editar</button>
+          <button class="btn-texto" data-pausar="${esc(r.id)}" type="button">${r.activo ? 'Pausar' : 'Activar'}</button>
+          <button class="btn-texto texto-viejo" data-borrarfijo="${esc(r.id)}" type="button">Borrar</button>
+        </div>
+      </div>
+    </li>`;
+  }).join('')}</ul>` : '<p class="texto-small">Todavía no cargaste ningún fijo. Sumá alquiler, luz, internet o una suscripción para calcular cuánto podés gastar hoy.</p>';
+}
+function autoPostFijos() {
+  const mes = hoyISO().slice(0, 7);
+  let cambios = 0;
+  estado.recurrentes.filter((r) => r.activo && r.autoPost && r.tipo !== 'variable')
+    .forEach((r) => {
+      const ya = estado.movimientos.some((m) => m.recurrenteId === r.id && mesDe(m.fecha) === mes);
+      if (ya) return;
+      const dia = diaDePago(r, Number(mes.slice(0, 4)), Number(mes.slice(5, 7)));
+      if (dia > Number(hoyISO().slice(8, 10))) return;
+      estado.movimientos.push({
+        id: uuid(), tipo: r.tipo === 'ingreso' ? 'ingreso' : 'gasto',
+        monto: Math.round(Number(r.monto)), fecha: `${mes}-${String(dia).padStart(2, '0')}`,
+        comercio: r.comercio || r.nombre, categoria: r.categoria, notas: 'Auto-post de fijo',
+        origen: 'recurrente', recurrenteId: r.id, confianza: 'confirmado',
+      });
+      cambios++;
+    });
+  return cambios;
+}
+function detectarDuplicado(m) {
+  const mismaCantidad = (x) => Math.abs(Number(x.monto) - Number(m.monto)) <= Math.max(1000, Number(m.monto) * 0.01);
+  const mismoComercio = (x) => String(x.comercio || '').trim().toLowerCase() === String(m.comercio || '').trim().toLowerCase();
+  return estado.movimientos.some((x) => x.id !== m.id && mismoComercio(x) && mismaCantidad(x) &&
+    Math.abs((new Date(x.fecha) - new Date(m.fecha)) / 86400000) <= (x.origen === 'recurrente' ? 3 : 0));
+}
+
+/* ---------- Vistas y formularios ---------- */
 function mostrarVista(vista) {
-  ['inicio', 'agregar', 'ajustes'].forEach((v) => $(`vista-${v}`).classList.toggle('oculto', v !== vista));
-  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('activa', b.dataset.vista === vista));
-  if (vista === 'inicio') renderInicio();
+  vistaActual = vista;
+  ['panel', 'movimientos', 'fijos', 'ajustes'].forEach((v) => $(`vista-${v}`).classList.toggle('oculto', v !== vista));
+  document.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('activa', b.dataset.vista === vista));
+  if (vista === 'panel') renderPanel();
+  if (vista === 'movimientos') renderMovimientos();
+  if (vista === 'fijos') renderFijos();
   if (vista === 'ajustes') sincronizarAjustes();
 }
 function llenarCategorias() {
-  const opciones = (lista) => lista.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  const opciones = (l) => l.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   $('m-categoria').innerHTML = opciones(CATEGORIAS) + opciones(INGRESOS);
   $('t-categoria').innerHTML = opciones(CATEGORIAS);
+  $('f-categoria').innerHTML = opciones(CATEGORIAS) + opciones(INGRESOS);
+  const ordenFrec = ['mensual', ...Object.keys(FRECUENCIAS).filter((f) => f !== 'mensual'), 'cada_x_dias'];
+  $('f-frecuencia').innerHTML = ordenFrec
+    .map((f, i) => `<option value="${f}"${i === 0 ? ' selected' : ''}>${f === 'cada_x_dias' ? 'Cada X días' : f.charAt(0).toUpperCase() + f.slice(1)}</option>`).join('');
 }
 function sincronizarAjustes() {
   const s = estado.settings;
@@ -335,29 +452,28 @@ function sincronizarAjustes() {
     </div>`).join('');
 }
 function agregarMovimiento(m) {
-  estado.movimientos.push({
-    id: uuid(),
-    fecha: hoyISO(),
-    comercio: '',
-    categoria: 'Alimentos',
-    notas: '',
-    origen: 'manual',
-    confianza: 'confirmado',
-    ...m,
-    monto: Math.round(Number(m.monto)),
-  });
+  const mov = {
+    id: uuid(), fecha: hoyISO(), comercio: '', categoria: 'Alimentos', notas: '',
+    origen: 'manual', confianza: 'confirmado', ...m, monto: Math.round(Number(m.monto)),
+  };
+  estado.movimientos.push(mov);
+  return mov;
 }
-
+function abrirAlta(tab) {
+  $('panel-alta').classList.remove('oculto');
+  document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.classList.toggle('activa', b.dataset.tab === tab));
+  $('panel-manual').classList.toggle('oculto', tab !== 'manual');
+  $('panel-ticket').classList.toggle('oculto', tab !== 'ticket');
+  $('titulo-alta').textContent = tab === 'ticket' ? 'Escanear ticket' : 'Nuevo movimiento';
+  $('panel-alta').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 function descargar(nombre, contenido, tipo) {
   const url = URL.createObjectURL(new Blob([contenido], { type: tipo }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nombre;
-  a.click();
+  const a = document.createElement('a'); a.href = url; a.download = nombre; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function exportarJSON() {
-  const copia = { settings: { ...estado.settings, pin: estado.settings.pin ? { activo: true } : null }, movimientos: estado.movimientos };
+  const copia = { settings: { ...estado.settings, pin: estado.settings.pin ? { activo: true } : null }, movimientos: estado.movimientos, recurrentes: estado.recurrentes };
   descargar(`gastos-${hoyISO()}.json`, JSON.stringify(copia, null, 2), 'application/json');
   aviso('Copia JSON descargada.');
 }
@@ -369,20 +485,40 @@ function exportarCSV() {
   aviso('Copia CSV descargada.');
 }
 
-/* ---------- Eventos ---------- */
 function enlazar() {
-  document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => mostrarVista(b.dataset.vista)));
+  document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => mostrarVista(b.dataset.vista)));
   $('alternar-modo').addEventListener('click', async () => {
     estado.settings.modo = document.documentElement.dataset.modo === 'oscuro' ? 'claro' : 'oscuro';
-    aplicarApariencia();
-    await guardar();
+    aplicarApariencia(); await guardar();
   });
 
-  document.querySelectorAll('.pestaña').forEach((b) => b.addEventListener('click', () => {
-    document.querySelectorAll('.pestaña').forEach((x) => x.classList.toggle('activa', x === b));
+  $('accion-nuevo').addEventListener('click', () => { mostrarVista('movimientos'); abrirAlta('manual'); });
+  $('accion-escanear').addEventListener('click', () => { mostrarVista('movimientos'); abrirAlta('ticket'); });
+  $('mov-nuevo').addEventListener('click', () => abrirAlta('manual'));
+  $('mov-escanear').addEventListener('click', () => abrirAlta('ticket'));
+  $('cerrar-alta').addEventListener('click', () => $('panel-alta').classList.add('oculto'));
+  document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('#pestañas-alta .tab-sup').forEach((x) => x.classList.toggle('activa', x === b));
     $('panel-manual').classList.toggle('oculto', b.dataset.tab !== 'manual');
     $('panel-ticket').classList.toggle('oculto', b.dataset.tab !== 'ticket');
+    $('titulo-alta').textContent = b.dataset.tab === 'ticket' ? 'Escanear ticket' : 'Nuevo movimiento';
   }));
+  document.querySelectorAll('#toggle-ritmo button').forEach((b) => b.addEventListener('click', () => {
+    ritmo = b.dataset.ritmo;
+    document.querySelectorAll('#toggle-ritmo button').forEach((x) => x.classList.toggle('activa', x === b));
+    renderPanel();
+  }));
+  document.querySelectorAll('#toggle-flujo button').forEach((b) => b.addEventListener('click', () => {
+    flujo = b.dataset.flujo;
+    document.querySelectorAll('#toggle-flujo button').forEach((x) => x.classList.toggle('activa', x === b));
+    renderPanel();
+  }));
+  document.querySelectorAll('#filtros-mov button').forEach((b) => b.addEventListener('click', () => {
+    filtroMov = b.dataset.filtro;
+    document.querySelectorAll('#filtros-mov button').forEach((x) => x.classList.toggle('activa', x === b));
+    renderMovimientos();
+  }));
+  $('buscar-mov').addEventListener('input', renderMovimientos);
 
   $('m-tipo').addEventListener('change', () => {
     esIngreso = $('m-tipo').value === 'ingreso';
@@ -394,42 +530,32 @@ function enlazar() {
   $('guardar-manual').addEventListener('click', async () => {
     const monto = Number($('m-monto').value);
     if (!monto || monto <= 0) return aviso('Ingresá un monto mayor a cero.');
-    agregarMovimiento({
-      tipo: $('m-tipo').value,
-      monto,
-      comercio: $('m-comercio').value.trim(),
-      categoria: $('m-categoria').value,
-      fecha: $('m-fecha').value || hoyISO(),
+    const mov = agregarMovimiento({
+      tipo: $('m-tipo').value, monto, comercio: $('m-comercio').value.trim(),
+      categoria: $('m-categoria').value, fecha: $('m-fecha').value || hoyISO(),
     });
     await guardar();
-    $('m-monto').value = '';
-    $('m-comercio').value = '';
-    $('m-comercio').dataset.tocado = '';
-    mostrarVista('inicio');
-    aviso('Guardado.');
+    $('m-monto').value = ''; $('m-comercio').value = ''; $('m-comercio').dataset.tocado = '';
+    $('panel-alta').classList.add('oculto');
+    mostrarVista('panel');
+    aviso(detectarDuplicado(mov) ? 'Guardado, pero coincide con un fijo auto-posteado: revisá si es duplicado.' : 'Guardado.');
   });
 
-  $('vista-inicio').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-borrar]');
-    if (!b) return;
-    const id = b.dataset.borrar;
-    estado.movimientos = estado.movimientos.filter((m) => m.id !== id);
-    await guardar();
-    renderInicio();
-    aviso('Movimiento borrado.');
+  $('tabla-movimientos').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-borrar]'); if (!b) return;
+    estado.movimientos = estado.movimientos.filter((m) => m.id !== b.dataset.borrar);
+    await guardar(); renderMovimientos(); aviso('Movimiento borrado.');
   });
 
-  /* Ticket -> OCR local -> validación -> revisión editable */
+  /* Ticket -> OCR local -> validación -> revisión */
   $('ticket-archivo').addEventListener('change', async (e) => {
-    const archivo = e.target.files?.[0];
-    if (!archivo) return;
+    const archivo = e.target.files?.[0]; if (!archivo) return;
     $('ticket-estado').textContent = 'Preparando imagen…';
     $('revision-ticket').classList.add('oculto');
     try {
       const vista = await reducirImagen(archivo, 1000);
-      $('ticket-vista').src = vista;
-      $('ticket-vista').classList.remove('oculto');
-      const r = await procesarTicket(vista, (mensaje) => { $('ticket-estado').textContent = mensaje; });
+      $('ticket-vista').src = vista; $('ticket-vista').classList.remove('oculto');
+      const r = await procesarTicket(vista, (msg) => { $('ticket-estado').textContent = msg; });
       $('ticket-estado').textContent = r.texto ? 'Lectura terminada. Revisá los datos antes de guardar.' : 'No se pudo leer texto. Completá los datos a mano.';
       if (!r.texto) return;
       $('t-comercio').value = r.comercio || '';
@@ -437,17 +563,17 @@ function enlazar() {
       $('t-total').value = r.total ?? '';
       $('t-notas').value = r.items?.length ? r.items.join('\n') : r.texto.slice(0, 600);
       $('t-categoria').value = sugerirCategoria(`${r.comercio || ''} ${r.items?.join(' ') || ''}`);
-      const coherencia = $('ticket-coherencia');
-      if (r.sumaCalculada != null && r.total != null) {
-        const dif = Math.abs(r.sumaCalculada - r.total);
-        const ok = dif <= Math.max(50, r.total * 0.01);
-        coherencia.textContent = ok
-          ? 'La suma de los ítems coincide con el total. Confirmá igualmente los valores.'
-          : `Revisá: la suma de los ítems (${gs(r.sumaCalculada)}) no da el total (${gs(r.total)}). Corregí antes de guardar.`;
-        coherencia.className = `texto-small ${ok ? 'texto-barato' : 'texto-viejo'}`;
+      const el = $('ticket-coherencia');
+      const esperada = r.sumaEsperada ?? r.sumaCalculada;
+      if (esperada != null && r.total != null) {
+        const ok = Math.abs(esperada - r.total) <= Math.max(50, r.total * 0.01);
+        el.textContent = ok
+          ? `La suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} coincide con el total. Confirmá igualmente los valores.`
+          : `Revisá: la suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} (${gs(esperada)}) no da el total (${gs(r.total)}). Corregí antes de guardar.`;
+        el.className = `texto-small ${ok ? 'texto-ok' : 'texto-warn'}`;
       } else {
-        coherencia.textContent = 'No se pudo comprobar la suma. Revisá el total antes de guardar.';
-        coherencia.className = 'texto-small texto-cuota';
+        el.textContent = 'No se pudo comprobar la suma. Revisá el total antes de guardar.';
+        el.className = 'texto-small texto-warn';
       }
       $('revision-ticket').classList.remove('oculto');
     } catch (err) {
@@ -456,99 +582,122 @@ function enlazar() {
     }
     e.target.value = '';
   });
-
   $('leer-qr').addEventListener('click', () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
+    const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*';
     input.addEventListener('change', async () => {
-      const archivo = input.files?.[0];
-      if (!archivo) return;
+      const archivo = input.files?.[0]; if (!archivo) return;
       try {
-        const cdc = await leerQR(archivo);
-        const el = $('ticket-cdc');
+        const cdc = await leerQR(archivo); const el = $('ticket-cdc');
         if (cdc) {
-          el.innerHTML = `CDC detectado: <strong class="tabular">${esc(cdc)}</strong><br>Para contrastar el monto, consultalo en <a href="https://www.dnit.gov.py/web/e-kuatia" target="_blank" rel="noopener" class="texto-barato">e-Kuatia (DNIT)</a>.`;
-          el.classList.remove('oculto');
-          $('ticket-estado').textContent = 'QR leído sin OCR.';
-        } else {
-          $('ticket-estado').textContent = 'No se detectó ningún QR en la imagen.';
-        }
-      } catch {
-        $('ticket-estado').textContent = 'La lectura de QR no está disponible en este navegador.';
-      }
+          el.innerHTML = `CDC detectado: <strong class="tabular">${esc(cdc)}</strong><br>Para contrastar el monto, consultalo en <a href="https://www.dnit.gov.py/web/e-kuatia" target="_blank" rel="noopener" class="texto-ok">e-Kuatia (DNIT)</a>.`;
+          el.classList.remove('oculto'); $('ticket-estado').textContent = 'QR leído sin OCR.';
+        } else $('ticket-estado').textContent = 'No se detectó ningún QR en la imagen.';
+      } catch { $('ticket-estado').textContent = 'La lectura de QR no está disponible en este navegador.'; }
     });
     input.click();
   });
-
   $('guardar-ticket').addEventListener('click', async () => {
     const monto = Number($('t-total').value);
     if (!monto || monto <= 0) return aviso('Confirmá el total antes de guardar.');
-    const problema = $('ticket-coherencia').classList.contains('texto-viejo');
-    agregarMovimiento({
-      tipo: 'gasto',
-      monto,
-      comercio: $('t-comercio').value.trim(),
-      categoria: $('t-categoria').value,
-      fecha: $('t-fecha').value || hoyISO(),
-      notas: $('t-notas').value.trim(),
-      origen: 'ticket',
-      confianza: problema ? 'revisado' : 'confirmado',
+    const duda = $('ticket-coherencia').classList.contains('texto-warn');
+    const mov = agregarMovimiento({
+      tipo: 'gasto', monto, comercio: $('t-comercio').value.trim(),
+      categoria: $('t-categoria').value, fecha: $('t-fecha').value || hoyISO(),
+      notas: $('t-notas').value.trim(), origen: 'ticket', confianza: duda ? 'revisado' : 'confirmado',
     });
     await guardar();
-    $('revision-ticket').classList.add('oculto');
-    $('ticket-vista').classList.add('oculto');
-    $('ticket-estado').textContent = '';
-    $('ticket-coherencia').textContent = '';
-    mostrarVista('inicio');
-    aviso('Gasto guardado.');
+    $('revision-ticket').classList.add('oculto'); $('ticket-vista').classList.add('oculto');
+    $('ticket-estado').textContent = ''; $('ticket-coherencia').textContent = '';
+    $('panel-alta').classList.add('oculto');
+    mostrarVista('panel');
+    aviso(detectarDuplicado(mov) ? 'Gasto guardado, pero coincide con un fijo: revisá si es duplicado.' : 'Gasto guardado.');
+  });
+
+  /* Fijos */
+  $('nuevo-fijo').addEventListener('click', () => {
+    $('f-id').value = ''; $('f-nombre').value = ''; $('f-monto').value = '';
+    $('f-comercio').value = ''; $('f-notas').value = ''; $('f-dia').value = '5';
+    $('f-autopost').checked = false; $('f-activo').checked = true;
+    $('titulo-fijo').textContent = 'Nuevo recurrente';
+    $('panel-fijo').classList.remove('oculto');
+  });
+  $('cerrar-fijo').addEventListener('click', () => $('panel-fijo').classList.add('oculto'));
+  $('guardar-fijo').addEventListener('click', async () => {
+    const nombre = $('f-nombre').value.trim();
+    const monto = Number($('f-monto').value);
+    if (!nombre || !monto || monto <= 0) return aviso('Completá nombre y monto.');
+    const id = $('f-id').value || uuid();
+    const datos = {
+      id, nombre, tipo: $('f-tipo').value, monto, categoria: $('f-categoria').value,
+      comercio: $('f-comercio').value.trim(), frecuencia: $('f-frecuencia').value,
+      diaPago: Number($('f-dia').value), autoPost: $('f-autopost').checked,
+      activo: $('f-activo').checked, notas: $('f-notas').value.trim(),
+    };
+    const idx = estado.recurrentes.findIndex((r) => r.id === id);
+    if (idx >= 0) estado.recurrentes[idx] = datos; else estado.recurrentes.push(datos);
+    await guardar();
+    $('panel-fijo').classList.add('oculto');
+    renderFijos(); aviso('Fijo guardado.');
+  });
+  $('lista-recurrentes').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const r = estado.recurrentes.find((x) => x.id === (b.dataset.pagar || b.dataset.editar || b.dataset.pausar || b.dataset.borrarfijo));
+    if (!r) return;
+    if (b.dataset.pagar) {
+      agregarMovimiento({ tipo: r.tipo === 'ingreso' ? 'ingreso' : 'gasto', monto: r.monto,
+        comercio: r.comercio || r.nombre, categoria: r.categoria, origen: 'recurrente', recurrenteId: r.id,
+        notas: `Pago confirmado de ${r.nombre}` });
+      await guardar(); renderFijos(); aviso('Pago confirmado y agregado a movimientos.');
+    } else if (b.dataset.editar) {
+      $('f-id').value = r.id; $('f-nombre').value = r.nombre; $('f-monto').value = r.monto;
+      $('f-tipo').value = r.tipo; $('f-frecuencia').value = r.frecuencia; $('f-dia').value = r.diaPago;
+      $('f-comercio').value = r.comercio || ''; $('f-categoria').value = r.categoria;
+      $('f-notas').value = r.notas || ''; $('f-autopost').checked = !!r.autoPost; $('f-activo').checked = !!r.activo;
+      $('titulo-fijo').textContent = 'Editar recurrente';
+      $('panel-fijo').classList.remove('oculto');
+    } else if (b.dataset.pausar) {
+      r.activo = !r.activo; await guardar(); renderFijos(); aviso(r.activo ? 'Fijo activado.' : 'Fijo pausado sin borrar historial.');
+    } else if (b.dataset.borrarfijo) {
+      if (!confirm(`¿Borrar "${r.nombre}"? Los movimientos ya registrados se conservan.`)) return;
+      estado.recurrentes = estado.recurrentes.filter((x) => x.id !== r.id);
+      await guardar(); renderFijos(); aviso('Fijo borrado.');
+    }
+  });
+  $('activar-avisos').addEventListener('click', async () => {
+    if (!('Notification' in window)) return aviso('Este navegador no admite avisos locales.');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return aviso('Avisos no habilitados.');
+    const hoy = Number(hoyISO().slice(8, 10));
+    const prox = estado.recurrentes.filter((r) => r.activo && r.tipo !== 'ingreso' &&
+      diaDePago(r, new Date().getFullYear(), new Date().getMonth() + 1) - hoy <= 2 &&
+      diaDePago(r, new Date().getFullYear(), new Date().getMonth() + 1) >= hoy);
+    new Notification(estado.settings.nombre || 'Mis gastos', {
+      body: prox.length ? `Próximos vencimientos: ${prox.map((r) => r.nombre).join(', ')}.` : 'Avisos activados para los próximos vencimientos.',
+    });
+    aviso('Avisos activados (se muestran al abrir la app).');
   });
 
   /* Ajustes */
-  $('aj-nombre').addEventListener('input', async (e) => {
-    estado.settings.nombre = e.target.value.slice(0, 28);
-    aplicarApariencia();
-    await guardar();
-  });
-  document.querySelectorAll('#opciones-modo .opcion').forEach((b) => b.addEventListener('click', async () => {
-    estado.settings.modo = b.dataset.modo;
-    aplicarApariencia();
-    await guardar();
+  $('aj-nombre').addEventListener('input', async (e) => { estado.settings.nombre = e.target.value.slice(0, 28); aplicarApariencia(); await guardar(); });
+  document.querySelectorAll('#opciones-modo button').forEach((b) => b.addEventListener('click', async () => {
+    estado.settings.modo = b.dataset.modo; aplicarApariencia(); await guardar();
   }));
   $('opciones-paleta').innerHTML = Object.keys(PALETAS).map((p) => `
     <button class="paleta ${p === 'personalizada' ? 'paleta-personalizada' : ''}" data-paleta="${p}" type="button" title="${esc(p)}" aria-label="Paleta ${esc(p)}">
       <span ${PALETAS[p] ? `style="background:${PALETAS[p]}"` : ''}></span>
     </button>`).join('');
   document.querySelectorAll('#opciones-paleta .paleta').forEach((b) => b.addEventListener('click', async () => {
-    estado.settings.paleta = b.dataset.paleta;
-    aplicarApariencia();
-    await guardar();
+    estado.settings.paleta = b.dataset.paleta; aplicarApariencia(); await guardar();
   }));
-  $('aj-acento').addEventListener('input', async (e) => {
-    estado.settings.acento = e.target.value;
-    aplicarApariencia();
-    await guardar();
-  });
+  $('aj-acento').addEventListener('input', async (e) => { estado.settings.acento = e.target.value; aplicarApariencia(); await guardar(); });
   $('aj-icono').addEventListener('change', async (e) => {
-    const archivo = e.target.files?.[0];
-    if (!archivo) return;
-    estado.settings.icono = await reducirImagen(archivo, 128);
-    aplicarApariencia();
-    await guardar();
-    e.target.value = '';
+    const archivo = e.target.files?.[0]; if (!archivo) return;
+    estado.settings.icono = await reducirImagen(archivo, 128); aplicarApariencia(); await guardar(); e.target.value = '';
   });
-  $('quitar-icono').addEventListener('click', async () => {
-    estado.settings.icono = null;
-    aplicarApariencia();
-    await guardar();
-  });
-  $('aj-presupuesto').addEventListener('change', async (e) => {
-    estado.settings.presupuesto = Math.max(0, Number(e.target.value) || 0);
-    await guardar();
-  });
+  $('quitar-icono').addEventListener('click', async () => { estado.settings.icono = null; aplicarApariencia(); await guardar(); });
+  $('aj-presupuesto').addEventListener('change', async (e) => { estado.settings.presupuesto = Math.max(0, Number(e.target.value) || 0); await guardar(); });
   $('presupuestos-categoria').addEventListener('change', async (e) => {
-    const cat = e.target.dataset.cat;
-    if (!cat) return;
+    const cat = e.target.dataset.cat; if (!cat) return;
     estado.settings.presupuestosCategoria ||= {};
     estado.settings.presupuestosCategoria[cat] = Math.max(0, Number(e.target.value) || 0);
     await guardar();
@@ -561,81 +710,64 @@ function enlazar() {
     saltActivo = Array.from(salt);
     claveActiva = await derivarClave(pass, salt);
     estado.settings.pin = { activo: true };
-    await guardar();
-    $('aj-clave').value = '';
+    await guardar(); $('aj-clave').value = '';
     aviso('Contraseña activa. Tus datos quedaron cifrados en este dispositivo.');
   });
   $('desactivar-clave').addEventListener('click', async () => {
-    claveActiva = null;
-    saltActivo = null;
-    estado.settings.pin = null;
-    await guardar();
-    aviso('Contraseña desactivada.');
+    claveActiva = null; saltActivo = null; estado.settings.pin = null;
+    await guardar(); aviso('Contraseña desactivada.');
   });
-
   $('form-desbloqueo').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
       if (!saltActivo) throw new Error('Sin salt');
-      const salt = new Uint8Array(saltActivo);
-      claveActiva = await derivarClave($('pin-entrada').value, salt);
+      claveActiva = await derivarClave($('pin-entrada').value, new Uint8Array(saltActivo));
       const datos = await deserializar(await leerRegistro(), claveActiva);
       if (!datos) throw new Error('Sin datos');
       estado = normalizarEstado(datos);
       $('bloqueo').classList.add('oculto');
-      $('pin-entrada').value = '';
-      $('pin-error').classList.add('oculto');
+      $('pin-entrada').value = ''; $('pin-error').classList.add('oculto');
       arrancar();
-    } catch {
-      claveActiva = null;
-      $('pin-error').classList.remove('oculto');
-    }
+    } catch { claveActiva = null; $('pin-error').classList.remove('oculto'); }
   });
 
   $('exportar-json').addEventListener('click', exportarJSON);
   $('exportar-csv').addEventListener('click', exportarCSV);
   $('importar-disparar').addEventListener('click', () => $('importar-archivo').click());
   $('importar-archivo').addEventListener('change', async (e) => {
-    const archivo = e.target.files?.[0];
-    if (!archivo) return;
+    const archivo = e.target.files?.[0]; if (!archivo) return;
     try {
       const datos = JSON.parse(await archivo.text());
-      const nuevos = Array.isArray(datos.movimientos) ? datos.movimientos : [];
       const vistos = new Set(estado.movimientos.map((m) => m.id));
       let agregados = 0;
-      nuevos.forEach((m) => { if (!vistos.has(m.id)) { estado.movimientos.push(m); vistos.add(m.id); agregados++; } });
-      await guardar();
-      renderInicio();
+      (Array.isArray(datos.movimientos) ? datos.movimientos : []).forEach((m) => {
+        if (!vistos.has(m.id)) { estado.movimientos.push(m); vistos.add(m.id); agregados++; }
+      });
+      const rvistos = new Set(estado.recurrentes.map((r) => r.id));
+      (Array.isArray(datos.recurrentes) ? datos.recurrentes : []).forEach((r) => { if (!rvistos.has(r.id)) estado.recurrentes.push(r); });
+      await guardar(); mostrarVista(vistaActual);
       aviso(`Importados ${agregados} movimientos nuevos.`);
-    } catch {
-      aviso('El archivo no es una copia válida.');
-    }
+    } catch { aviso('El archivo no es una copia válida.'); }
     e.target.value = '';
   });
   $('borrar-todo').addEventListener('click', async () => {
-    if (!confirm('¿Borrar todos los movimientos y ajustes de este dispositivo? No se puede deshacer.')) return;
-    estado = estadoInicial();
-    claveActiva = null;
-    saltActivo = null;
+    if (!confirm('¿Borrar todos los movimientos, fijos y ajustes de este dispositivo? No se puede deshacer.')) return;
+    estado = estadoInicial(); claveActiva = null; saltActivo = null;
     await escribirRegistro(null);
-    aplicarApariencia();
-    sincronizarAjustes();
-    renderInicio();
-    aviso('Datos borrados.');
+    aplicarApariencia(); sincronizarAjustes(); mostrarVista('panel'); aviso('Datos borrados.');
   });
-
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (estado.settings.modo === 'sistema') aplicarApariencia();
   });
 }
 
-let esIngreso = false;
-
 function arrancar() {
   llenarCategorias();
+  const auto = autoPostFijos();
   aplicarApariencia();
   sincronizarAjustes();
-  mostrarVista('inicio');
+  mostrarVista(vistaActual);
+  if (auto) guardar().catch((e) => console.error('Error al guardar auto-post:', e));
 }
 
 async function iniciar() {

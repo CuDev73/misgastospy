@@ -22,6 +22,18 @@ Abrí `http://localhost:8080` (en el celular, `http://IP-DE-TU-PC:8080` en la mi
 - **Personalización**: modo claro/oscuro/sistema, 4 paletas + color propio, ícono propio, nombre de la app y **contraseña opcional** (cifra los datos con AES-GCM / PBKDF2 en el propio celular).
 - **Exportar/importar** JSON y CSV desde el primer día.
 
+## Verificación
+
+Sin dependencias npm; se corre con Node 22+ y Playwright (Python):
+
+```bash
+node --check app.js && node --check ocr.js && node --check sw.js
+node --test tests/validacion.test.mjs
+python3 smoke_v2.py   # con el servidor local en :8080
+```
+
+`smoke_v2.py` cubre: 4 secciones, alta manual, categorías por reglas, fijos + «Podés gastar hoy», auto-post idempotente, filtros, bordes 0 px, `tabular-nums`, modo oscuro, paletas, export/import JSON y CSV, cifrado + bloqueo/desbloqueo, salt en metadatos, modo offline con Service Worker y alerta de duplicados.
+
 ## Privacidad
 
 Todo se guarda en **IndexedDB de tu dispositivo**. No hay servidor, no hay login y **ninguna foto se sube a ningún lado**. El único recurso externo es el código del lector OCR (`cdn.jsdelivr.net`), que se descarga la primera vez con conexión y queda cacheado por el Service Worker para uso posterior sin internet.
