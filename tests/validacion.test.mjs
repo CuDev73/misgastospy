@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aNumero, buscarMontos, detectarTotal, detectarFecha, detectarIva, extraerItems } from '../ocr.js';
+import { aNumero, buscarMontos, detectarTotal, detectarFecha, detectarIva, extraerItems, preprocesarPixeles } from '../ocr.js';
 
 const TICKET_COHERENTE = [
   'SUPERSEIS',
@@ -66,4 +66,58 @@ test('validacion aritmetica marca coherencia y disonancia sin inventar montos', 
   };
   assert.deepEqual(evaluar(TICKET_COHERENTE), { esperada: 14300, total: 14300, ok: true });
   assert.deepEqual(evaluar(TICKET_CON_ERROR), { esperada: 13970, total: 18000, ok: false });
+});
+
+test('extraerItems toma el ultimo monto de la linea y reconoce cant x precio', () => {
+  const { items, suma } = extraerItems([
+    'COCA 2 x 3.500 7.000',
+    'PAN 3 x 1.200',
+    'GASEOSA 2L 5.000 4.500',
+    'PAN 2.500',
+  ]);
+  assert.deepEqual(items, [
+    'COCA — 7000',
+    'PAN — 3600',
+    'GASEOSA 2L — 4500',
+    'PAN — 2500',
+  ]);
+  assert.equal(suma, 17600);
+});
+
+test('detectarFecha prefiere la fecha de emision e ignora timbrado y vigencia', () => {
+  const ticket = [
+    'SUPERSEIS',
+    'Timbrado: 12345678',
+    'Vigencia: 31/12/2030',
+    'Fecha de emisión: 12/12/2026',
+  ].join('\n');
+  assert.equal(detectarFecha(ticket), '2026-12-12');
+  assert.equal(detectarFecha('Timbrado 01/02/2020\nVigencia 31/12/2030\n15/03/2024'), '2024-03-15');
+  assert.equal(detectarFecha('Emisión\n05/04/2025'), '2025-04-05');
+  assert.equal(detectarFecha('Timbrado 12345678\nVigencia 31/12/2030'), null);
+});
+
+test('preprocesarPixeles pasa a gris, estira contraste y binariza', () => {
+  const w = 10;
+  const h = 10;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const j = (y * w + x) * 4;
+      const v = x < 5 ? 100 : 190;
+      data[j] = v; data[j + 1] = v; data[j + 2] = v; data[j + 3] = 255;
+    }
+  }
+  const out = preprocesarPixeles(data, w, h);
+  assert.equal(out.length, data.length);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const j = (y * w + x) * 4;
+      const esperado = x < 5 ? 0 : 255;
+      assert.equal(out[j], esperado);
+      assert.equal(out[j + 1], esperado);
+      assert.equal(out[j + 2], esperado);
+      assert.equal(out[j + 3], 255);
+    }
+  }
 });

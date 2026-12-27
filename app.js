@@ -646,7 +646,7 @@ function enlazar() {
       const vista = await reducirImagen(archivo, 1000);
       $('ticket-vista').src = vista; $('ticket-vista').classList.remove('oculto');
       const qrPromesa = leerQR(archivo).catch(() => null);
-      const r = await procesarTicket(vista, (msg) => { $('ticket-estado').textContent = msg; });
+      const r = await procesarTicket(archivo, (msg) => { $('ticket-estado').textContent = msg; });
       const qrTexto = await qrPromesa;
       if (qrTexto) {
         const qr = parsearQRKuDE(qrTexto);
