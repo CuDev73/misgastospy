@@ -9,9 +9,9 @@ import { aplicarApariencia, pintarPaletas } from './apariencia.js';
 import { mostrarVista } from './navegacion.js';
 import {
   abrirAlta, actualizarCoherenciaTicket, alternarEscanerQR, aplicarTipoManual,
-  detenerEscanerQR, mostrarQR, pintarQRCrudo, renderMovimientos,
+  detenerEscanerQR, mostrarQR, mostrarTabMov, pintarQRCrudo, renderMovimientos,
 } from './vistas/movimientos.js';
-import { renderPanel } from './vistas/panel.js';
+import { renderResumen } from './vistas/resumen.js';
 import { renderFijos } from './vistas/fijos.js';
 import { exportarCSV, exportarJSON, sincronizarAjustes } from './vistas/ajustes.js';
 import { procesarTicket } from './ocr.js';
@@ -24,10 +24,9 @@ export function enlazar(alTerminarDesbloqueo) {
     aplicarApariencia(app.estado); await guardar();
   });
 
-  $('accion-nuevo').addEventListener('click', () => { mostrarVista('movimientos'); abrirAlta('manual'); });
-  $('accion-escanear').addEventListener('click', () => { mostrarVista('movimientos'); abrirAlta('ticket'); });
-  $('mov-nuevo').addEventListener('click', () => abrirAlta('manual'));
+  document.querySelectorAll('[data-accion="nuevo"]').forEach((b) => b.addEventListener('click', () => { mostrarVista('movimientos'); abrirAlta('manual'); }));
   $('mov-escanear').addEventListener('click', () => abrirAlta('ticket'));
+  document.querySelectorAll('#tabs-mov button').forEach((b) => b.addEventListener('click', () => mostrarTabMov(b.dataset.tabMov)));
   $('cerrar-alta').addEventListener('click', () => {
     detenerEscanerQR();
     $('panel-alta').classList.add('oculto');
@@ -42,12 +41,7 @@ export function enlazar(alTerminarDesbloqueo) {
   document.querySelectorAll('#toggle-ritmo button').forEach((b) => b.addEventListener('click', () => {
     app.ritmo = b.dataset.ritmo;
     document.querySelectorAll('#toggle-ritmo button').forEach((x) => x.classList.toggle('activa', x === b));
-    renderPanel();
-  }));
-  document.querySelectorAll('#toggle-flujo button').forEach((b) => b.addEventListener('click', () => {
-    app.flujo = b.dataset.flujo;
-    document.querySelectorAll('#toggle-flujo button').forEach((x) => x.classList.toggle('activa', x === b));
-    renderPanel();
+    renderResumen();
   }));
   document.querySelectorAll('#filtros-mov button').forEach((b) => b.addEventListener('click', () => {
     app.filtroMov = b.dataset.filtro;

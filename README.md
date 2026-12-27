@@ -19,7 +19,7 @@ Módulos ES nativos, **sin build ni dependencias npm**:
 
 ```
 pwa/
-├── index.html               # único HTML, 4 vistas + navegación inferior
+├── index.html               # único HTML, 4 vistas + barra inferior de 5 lugares
 ├── manifest.webmanifest
 ├── sw.js                    # Service Worker (cachea todo el shell)
 ├── css/
@@ -38,7 +38,8 @@ pwa/
 │   ├── ocr.js               # Tesseract.js + preprocesado + parser
 │   ├── qr.js                # jsQR/BarcodeDetector + parser URL KuDE
 │   └── vistas/
-│       ├── panel.js         # Inicio / panel
+│       ├── panel.js         # Inicio: disponible, gastado, ingresado y últimos 5
+│       ├── resumen.js       # pestaña Resumen: comparación, ritmo y saldo proyectado
 │       ├── movimientos.js   # lista, alta manual y ticket/QR
 │       ├── fijos.js         # recurrentes y calendario
 │       └── ajustes.js       # apariencia, datos, presupuesto
@@ -52,6 +53,7 @@ pwa/
 
 ## Qué hace
 
+- **Navegación inferior fija** de 5 lugares (Inicio, Movimientos, «+» central, Fijos, Ajustes): el botón central verde abre el alta de egreso o ingreso; **Inicio** muestra solo disponible del mes, gastado, ingresado y últimos 5 movimientos; el gráfico, el saldo proyectado y la comparación con el mes anterior viven en la pestaña **Resumen** dentro de Movimientos.
 - **Alta manual** de gastos e ingresos con selector grande Egreso/Ingreso: monto, fecha, categoría (sugerida por reglas), comercio y nota.
 - **Ticket**: foto o galería → preprocesado local (gris, contraste, Otsu, ancho mínimo 1600 px) → **Tesseract.js en el dispositivo** (PSM 6) → extracción de comercio, fecha, ítems y total → **validación aritmética** (`suma de ítems + IVA` vs `total`) → **pantalla editable** antes de guardar. Nunca se guarda un monto sin confirmación.
 - **QR del KuDE (opcional)**: lee el CDC de 44 dígitos, fecha de emisión, RUC receptor/emisor, total e IVA desde la URL del QR (con `BarcodeDetector` si existe o `jsQR` local si no), escaneo en vivo o desde foto, y muestra el texto crudo. Si hay KuDE, su fecha y total tienen prioridad sobre el OCR y se contrasta la suma de los ítems contra el total del QR.
@@ -73,7 +75,7 @@ python3 tests/smoke_ocr.py
 python3 tests/smoke_qr.py
 ```
 
-`smoke_v2.py` cubre: 4 secciones, alta manual, categorías por reglas, selector Egreso/Ingreso, fijos + «Podés gastar hoy», auto-post idempotente, filtros, estética plana (bordes 1px, radios 6/14, pesos 400/500, sin sombras/gradientes, `tabular-nums`), modo oscuro, paletas, export/import JSON y CSV, cifrado + bloqueo/desbloqueo, salt en metadatos, offline con Service Worker y alerta de duplicados. `smoke_ocr.py` cubre el preprocesado, PSM 6, ítems `cant x precio`, fecha por contexto e IVA. `smoke_qr.py` cubre foto QR, escaneo en vivo simulado, parseo KuDE, prioridad de total/fecha y offline con jsQR local.
+`smoke_v2.py` cubre: 4 secciones, barra inferior de 5 lugares con «+» central de 44 px, Inicio liviano, pestaña Resumen con comparación/gráfico/saldo proyectado, alta manual, categorías por reglas, selector Egreso/Ingreso, fijos + «Podés gastar hoy», auto-post idempotente, filtros, estética plana (bordes 1px, radios 6/14, pesos 400/500, sin sombras/gradientes, `tabular-nums`), modo oscuro, paletas, export/import JSON y CSV, cifrado + bloqueo/desbloqueo, salt en metadatos, offline con Service Worker y alerta de duplicados. `smoke_ocr.py` cubre el preprocesado, PSM 6, ítems `cant x precio`, fecha por contexto e IVA. `smoke_qr.py` cubre foto QR, escaneo en vivo simulado, parseo KuDE, prioridad de total/fecha y offline con jsQR local.
 
 ## Privacidad
 

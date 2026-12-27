@@ -17,16 +17,59 @@ with sync_playwright() as p:
         assert page.is_visible(f"#vista-{vista}"), vista
     print("OK 4 secciones")
 
-    # Alta manual
+    # Navegacion inferior: 5 lugares, "+" central 44x44 radio 8px verde suave, iconos 20px y etiquetas 11px
+    nav = page.evaluate("""() => {
+      const bar = document.querySelector('.barra-inferior');
+      const items = [...bar.querySelectorAll('.nav-item')];
+      const mas = bar.querySelector('.nav-mas');
+      const csMas = getComputedStyle(mas);
+      const item = items.find(x => x.dataset.vista === 'panel');
+      const svg = item.querySelector('svg');
+      return {
+        cantidad: items.length,
+        etiquetas: items.map(x => x.textContent.trim()).filter(Boolean),
+        mas: [mas.getBoundingClientRect().width, mas.getBoundingClientRect().height, csMas.borderRadius, csMas.backgroundColor, csMas.borderTopWidth],
+        icono: svg.getBoundingClientRect().width,
+        etiqueta: getComputedStyle(item).fontSize,
+        alto: item.getBoundingClientRect().height,
+      };
+    }""")
+    assert nav["cantidad"] == 5, nav
+    assert nav["etiquetas"] == ["Inicio", "Movimientos", "Fijos", "Ajustes"], nav
+    assert nav["mas"] == [44, 44, "8px", "rgb(226, 241, 233)", "1px"], nav["mas"]
+    assert nav["icono"] == 20 and nav["etiqueta"] == "11px" and nav["alto"] >= 44, nav
+    print("OK barra inferior 5 lugares + boton central 44px radio 8px verde suave")
+
+    # Alta manual desde el boton central
     page.click('.barra-inferior [data-vista="movimientos"]')
-    page.click("#mov-nuevo")
+    page.click("#nav-nuevo")
     page.fill("#m-monto", "12500")
     page.fill("#m-comercio", "Superseis")
     assert page.input_value("#m-categoria") == "Alimentos"
     page.click("#guardar-manual")
-    assert page.is_visible("#vista-panel"), f"errores: {errores} | aviso: {page.inner_text('#aviso')}"
+    page.wait_for_selector("#vista-panel", state="visible")
     assert "₲ 12.500" in page.inner_text("#kpi-gastado"), page.inner_text("#kpi-gastado")
-    print("OK alta manual + categoria por reglas + formato ₲")
+
+    # Inicio solo disponible, gastado, ingresado y ultimos movimientos (sin grafico ni comparacion)
+    inicio = page.evaluate("""() => ({
+      visible: ['kpi-podes-gastar', 'kpi-gastado', 'kpi-ingresos', 'historial-reciente'].every(id => !!document.getElementById(id)?.offsetParent),
+      grafico: !!document.getElementById('grafico-barras')?.closest('#vista-panel'),
+      comparacion: !!document.getElementById('kpi-comparacion')?.closest('#vista-panel'),
+      filas: document.querySelectorAll('#historial-reciente tbody tr').length,
+    })""")
+    assert inicio == {"visible": True, "grafico": False, "comparacion": False, "filas": 1}, inicio
+    print("OK alta manual + categoria por reglas + formato ₲; Inicio solo con resumen y ultimos movimientos")
+
+    # Grafico y comparacion viven en la pestaña Resumen de Movimientos
+    page.click('.barra-inferior [data-vista="movimientos"]')
+    page.click('#tabs-mov [data-tab-mov="resumen"]')
+    assert page.is_visible("#mov-resumen"), "Resumen debe verse dentro de Movimientos"
+    assert "mes anterior" in page.inner_text("#kpi-comparacion")
+    assert page.locator("#grafico-barras .barra").count() == 6
+    assert page.locator("#serie-area path").count() >= 1
+    page.click('#tabs-mov [data-tab-mov="lista"]')
+    assert page.is_visible("#mov-lista") and "Superseis" in page.inner_text("#tabla-movimientos")
+    print("OK pestaña Resumen en Movimientos con comparacion, grafico y saldo proyectado")
 
     # Fijo con auto-post
     page.click('.barra-inferior [data-vista="fijos"]')
@@ -39,13 +82,12 @@ with sync_playwright() as p:
     page.check("#f-autopost")
     page.click("#guardar-fijo")
     page.wait_for_selector("#lista-recurrentes >> text=Alquiler")
-    page.click('.barra-inferior [data-vista="panel"]')
-    # presupuesto 300000 => comprometido 250000, gastado 12500 + autopost 250000 = 262500 => podes gastar 37500
     page.click('.barra-inferior [data-vista="ajustes"]')
     page.fill("#aj-presupuesto", "300000")
     page.locator("#aj-presupuesto").dispatch_event("change")
+    page.click('.barra-inferior [data-vista="fijos"]')
+    assert "₲ 250.000" in page.inner_text("#fijos-compromiso"), page.inner_text("#fijos-compromiso")
     page.click('.barra-inferior [data-vista="panel"]')
-    assert "₲ 250.000" in page.inner_text("#kpi-comprometido"), page.inner_text("#kpi-comprometido")
     assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar"), page.inner_text("#kpi-podes-gastar")
     print("OK fijos + comprometido + 'Podés gastar hoy' descuenta fijos y gastos")
 
@@ -70,7 +112,7 @@ with sync_playwright() as p:
     print("OK filtros y busqueda")
 
     # Selector Egreso/Ingreso: por defecto Egreso, categorias propias y colores
-    page.click("#mov-nuevo")
+    page.click("#nav-nuevo")
     assert page.get_attribute("#selector-tipo [data-tipo='gasto']", "class").find("activa") >= 0
     assert page.get_attribute("#m-tipo", "value") == "gasto"
     cat_egreso = page.locator("#m-categoria option").all_inner_texts()
@@ -182,7 +224,7 @@ with sync_playwright() as p:
 
     # Alerta de duplicado por monto+fecha+comercio
     page.click('.barra-inferior [data-vista="movimientos"]')
-    page.click("#mov-nuevo")
+    page.click("#nav-nuevo")
     page.fill("#m-monto", "12500")
     page.fill("#m-comercio", "Superseis")
     page.click("#guardar-manual")

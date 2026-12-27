@@ -2,6 +2,7 @@ import { $, esc, gs, aviso, tablaHtml } from '../ui.js';
 import { app } from '../estado.js';
 import { CATEGORIAS, INGRESOS, FRECUENCIAS, hoyISO, sugerirCategoria } from '../calculos.js';
 import { iniciarEscanerQR, parsearQRKuDE } from '../qr.js';
+import { renderResumen } from './resumen.js';
 export function renderMovimientos() {
   const q = ($('buscar-mov').value || '').toLowerCase().trim();
   const lista = app.estado.movimientos.filter((m) => {
@@ -35,6 +36,7 @@ export function aplicarTipoManual(tipo) {
 }
 
 export function abrirAlta(tab) {
+  mostrarTabMov('lista');
   $('panel-alta').classList.remove('oculto');
   if (tab === 'manual') aplicarTipoManual('gasto');
   document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.classList.toggle('activa', b.dataset.tab === tab));
@@ -42,6 +44,14 @@ export function abrirAlta(tab) {
   $('panel-ticket').classList.toggle('oculto', tab !== 'ticket');
   $('titulo-alta').textContent = tab === 'ticket' ? 'Escanear ticket' : 'Nuevo movimiento';
   $('panel-alta').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+export function mostrarTabMov(tab) {
+  app.movTab = tab;
+  document.querySelectorAll('#tabs-mov button').forEach((b) => b.classList.toggle('activa', b.dataset.tabMov === tab));
+  $('mov-lista').classList.toggle('oculto', tab !== 'lista');
+  $('mov-resumen').classList.toggle('oculto', tab !== 'resumen');
+  if (tab === 'resumen') renderResumen();
 }
 
 /* ---------- QR / ticket ---------- */

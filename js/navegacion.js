@@ -1,7 +1,7 @@
 import { $ } from './ui.js';
 import { app } from './estado.js';
 import { renderPanel } from './vistas/panel.js';
-import { renderMovimientos, detenerEscanerQR } from './vistas/movimientos.js';
+import { renderMovimientos, detenerEscanerQR, mostrarTabMov } from './vistas/movimientos.js';
 import { renderFijos } from './vistas/fijos.js';
 import { sincronizarAjustes } from './vistas/ajustes.js';
 
@@ -11,7 +11,7 @@ export function mostrarVista(vista) {
   ['panel', 'movimientos', 'fijos', 'ajustes'].forEach((v) => $(`vista-${v}`).classList.toggle('oculto', v !== vista));
   document.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('activa', b.dataset.vista === vista));
   if (vista === 'panel') renderPanel();
-  if (vista === 'movimientos') renderMovimientos();
+  if (vista === 'movimientos') { renderMovimientos(); mostrarTabMov(app.movTab); }
   if (vista === 'fijos') renderFijos();
   if (vista === 'ajustes') sincronizarAjustes();
 }
