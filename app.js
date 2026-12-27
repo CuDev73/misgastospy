@@ -1,5 +1,5 @@
 import { procesarTicket } from './ocr.js';
-import { leerQR, iniciarEscanerQR } from './qr.js';
+import { leerQR, iniciarEscanerQR, parsearQRKuDE } from './qr.js';
 
 const DB = 'gastos-local';
 const STORE = 'estado';
@@ -41,6 +41,8 @@ let flujo = 'mes';
 let esIngreso = false;
 let escanerQR = null;
 let qrEnMarcha = false;
+let qrActual = null;
+let ocrActual = null;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -489,18 +491,58 @@ function exportarCSV() {
   aviso('Copia CSV descargada.');
 }
 
-function mostrarQR(texto) {
+function pintarQRCrudo(texto, qr) {
   $('qr-crudo').textContent = `QR crudo: ${texto}`;
   $('qr-crudo').classList.remove('oculto');
-  const cdc = String(texto).match(/\d{44}/);
   const el = $('ticket-cdc');
-  if (cdc) {
-    el.innerHTML = `CDC detectado: <strong class="tabular">${esc(cdc[0])}</strong><br>Para contrastar el monto, consultalo en <a href="https://www.dnit.gov.py/web/e-kuatia" target="_blank" rel="noopener" class="texto-ok">e-Kuatia (DNIT)</a>.`;
-    el.classList.remove('oculto');
+  if (qr) {
+    el.innerHTML = `QR KuDE reconocido · CDC <strong class="tabular">${esc(qr.cdc)}</strong><br>Emisión ${esc(qr.fecha || '—')} · RUC receptor ${esc(qr.rucReceptor || '—')} · RUC emisor ${esc(qr.rucEmisor)} · Total <strong class="tabular">${gs(qr.total)}</strong> · IVA ${gs(qr.totalIva)}<br><a href="https://ekuatia.set.gov.py/consultas/" target="_blank" rel="noopener" class="texto-ok">Consultar en e-Kuatia (DNIT)</a>`;
   } else {
-    el.classList.add('oculto'); el.textContent = '';
+    el.textContent = 'El QR se leyó, pero no es una URL KuDE de e-Kuatia reconocida. Solo se muestra el texto crudo.';
   }
-  $('ticket-estado').textContent = 'QR leído.';
+  el.classList.remove('oculto');
+}
+function actualizarCoherenciaTicket(r, qr) {
+  const el = $('ticket-coherencia');
+  const esperada = r ? (r.sumaEsperada ?? r.sumaCalculada) : null;
+  const totalOCR = r?.total ?? null;
+  if (qr) {
+    const partes = [`QR KuDE: total ${gs(qr.total)}, emisión ${qr.fecha || '—'}, RUC receptor ${qr.rucReceptor || '—'}, RUC emisor ${qr.rucEmisor}.`];
+    if (totalOCR != null && totalOCR !== qr.total) partes.push(`El OCR leyó ${gs(totalOCR)}; se usa el total del QR.`);
+    let ok = false;
+    if (esperada != null) {
+      ok = Math.abs(esperada - qr.total) <= Math.max(50, qr.total * 0.01);
+      partes.push(ok
+        ? `La suma de los ítems del OCR (${gs(esperada)}) coincide con el total del QR. Confirmá igualmente.`
+        : `La suma de los ítems del OCR (${gs(esperada)}) no coincide con el total del QR (${gs(qr.total)}). Revisá antes de guardar.`);
+    } else {
+      partes.push('No se pudo comprobar la suma de los ítems del OCR contra el QR; revisá antes de guardar.');
+    }
+    el.textContent = partes.join(' ');
+    el.className = `texto-small ${ok ? 'texto-ok' : 'texto-warn'}`;
+    return;
+  }
+  if (esperada != null && totalOCR != null) {
+    const ok = Math.abs(esperada - totalOCR) <= Math.max(50, totalOCR * 0.01);
+    el.textContent = ok
+      ? `La suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} coincide con el total. Confirmá igualmente los valores.`
+      : `Revisá: la suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} (${gs(esperada)}) no da el total (${gs(totalOCR)}). Corregí antes de guardar.`;
+    el.className = `texto-small ${ok ? 'texto-ok' : 'texto-warn'}`;
+  } else {
+    el.textContent = 'No se pudo comprobar la suma. Revisá el total antes de guardar.';
+    el.className = 'texto-small texto-warn';
+  }
+}
+function mostrarQR(texto, aplicar = true) {
+  const qr = parsearQRKuDE(texto);
+  qrActual = qr;
+  pintarQRCrudo(texto, qr);
+  $('ticket-estado').textContent = qr ? 'QR KuDE leído.' : 'QR leído.';
+  if (!qr || !aplicar) return;
+  $('t-fecha').value = qr.fecha || $('t-fecha').value || hoyISO();
+  $('t-total').value = qr.total;
+  actualizarCoherenciaTicket(ocrActual, qr);
+  $('revision-ticket').classList.remove('oculto');
 }
 function detenerEscanerQR() {
   if (escanerQR) { escanerQR.detener(); escanerQR = null; }
@@ -537,7 +579,10 @@ function enlazar() {
   $('accion-escanear').addEventListener('click', () => { mostrarVista('movimientos'); abrirAlta('ticket'); });
   $('mov-nuevo').addEventListener('click', () => abrirAlta('manual'));
   $('mov-escanear').addEventListener('click', () => abrirAlta('ticket'));
-  $('cerrar-alta').addEventListener('click', () => { detenerEscanerQR(); $('panel-alta').classList.add('oculto'); });
+  $('cerrar-alta').addEventListener('click', () => {
+    detenerEscanerQR();
+    $('panel-alta').classList.add('oculto');
+  });
   document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.tab !== 'ticket') detenerEscanerQR();
     document.querySelectorAll('#pestañas-alta .tab-sup').forEach((x) => x.classList.toggle('activa', x === b));
@@ -594,30 +639,44 @@ function enlazar() {
     const archivo = e.target.files?.[0]; if (!archivo) return;
     $('ticket-estado').textContent = 'Preparando imagen…';
     $('revision-ticket').classList.add('oculto');
+    $('qr-crudo').classList.add('oculto');
+    $('ticket-cdc').classList.add('oculto');
+    ocrActual = null; qrActual = null;
     try {
       const vista = await reducirImagen(archivo, 1000);
       $('ticket-vista').src = vista; $('ticket-vista').classList.remove('oculto');
+      const qrPromesa = leerQR(archivo).catch(() => null);
       const r = await procesarTicket(vista, (msg) => { $('ticket-estado').textContent = msg; });
-      $('ticket-estado').textContent = r.texto ? 'Lectura terminada. Revisá los datos antes de guardar.' : 'No se pudo leer texto. Completá los datos a mano.';
-      if (!r.texto) return;
+      const qrTexto = await qrPromesa;
+      if (qrTexto) {
+        const qr = parsearQRKuDE(qrTexto);
+        qrActual = qr;
+        pintarQRCrudo(qrTexto, qr);
+      }
+      if (!r.texto) {
+        if (qrActual) {
+          $('ticket-estado').textContent = 'QR KuDE leído; no se pudo leer texto del ticket. Revisá el total y completá el comercio.';
+          $('t-fecha').value = qrActual.fecha || hoyISO();
+          $('t-total').value = qrActual.total;
+          actualizarCoherenciaTicket(null, qrActual);
+          $('revision-ticket').classList.remove('oculto');
+        } else {
+          $('ticket-estado').textContent = 'No se pudo leer texto. Completá los datos a mano.';
+        }
+        return;
+      }
+      ocrActual = r;
+      const qr = qrActual;
       $('t-comercio').value = r.comercio || '';
-      $('t-fecha').value = r.fecha || hoyISO();
-      $('t-total').value = r.total ?? '';
+      $('t-fecha').value = qr?.fecha || r.fecha || hoyISO();
+      $('t-total').value = qr?.total ?? r.total ?? '';
       $('t-notas').value = r.items?.length ? r.items.join('\n') : r.texto.slice(0, 600);
       $('t-categoria').value = sugerirCategoria(`${r.comercio || ''} ${r.items?.join(' ') || ''}`);
-      const el = $('ticket-coherencia');
-      const esperada = r.sumaEsperada ?? r.sumaCalculada;
-      if (esperada != null && r.total != null) {
-        const ok = Math.abs(esperada - r.total) <= Math.max(50, r.total * 0.01);
-        el.textContent = ok
-          ? `La suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} coincide con el total. Confirmá igualmente los valores.`
-          : `Revisá: la suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} (${gs(esperada)}) no da el total (${gs(r.total)}). Corregí antes de guardar.`;
-        el.className = `texto-small ${ok ? 'texto-ok' : 'texto-warn'}`;
-      } else {
-        el.textContent = 'No se pudo comprobar la suma. Revisá el total antes de guardar.';
-        el.className = 'texto-small texto-warn';
-      }
+      actualizarCoherenciaTicket(r, qr);
       $('revision-ticket').classList.remove('oculto');
+      $('ticket-estado').textContent = qr
+        ? 'Lectura OCR + QR terminada. Revisá los datos antes de guardar.'
+        : 'Lectura terminada. Revisá los datos antes de guardar.';
     } catch (err) {
       $('ticket-estado').textContent = 'No se pudo procesar la imagen en este dispositivo. Podés cargar el gasto a mano.';
       console.error(err);
@@ -650,7 +709,9 @@ function enlazar() {
     });
     await guardar();
     detenerEscanerQR();
+    ocrActual = null; qrActual = null;
     $('revision-ticket').classList.add('oculto'); $('ticket-vista').classList.add('oculto');
+    $('qr-crudo').classList.add('oculto'); $('ticket-cdc').classList.add('oculto');
     $('ticket-estado').textContent = ''; $('ticket-coherencia').textContent = '';
     $('panel-alta').classList.add('oculto');
     mostrarVista('panel');

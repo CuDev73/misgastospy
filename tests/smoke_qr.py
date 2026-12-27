@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 URL = os.environ.get("URL_SMOKE", "http://127.0.0.1:8080")
 RAIZ = Path(__file__).resolve().parent.parent
 QR = str(RAIZ / "tests" / "fixtures" / "qr-kude.png")
-CDC = "01800695631001001000000612021112917595714614"
+CDC = "01004500920001001000044412023101012371729480"
 errores = []
 
 with sync_playwright() as p:
@@ -25,10 +25,14 @@ with sync_playwright() as p:
     page.wait_for_selector("#qr-crudo", state="visible", timeout=8000)
     crudo = page.inner_text("#qr-crudo")
     assert "nVersion=150" in crudo and f"Id={CDC}" in crudo, crudo
-    assert CDC in page.inner_text("#ticket-cdc")
+    info = page.inner_text("#ticket-cdc")
+    assert CDC in info and "2023-10-10" in info and "1847534" in info and "00450092-0" in info and "₲ 60.000" in info, info
+    assert page.input_value("#t-total") == "60000"
+    assert page.input_value("#t-fecha") == "2023-10-10"
+    assert page.is_visible("#revision-ticket")
     src_jsqr = page.evaluate("document.querySelector('script[src*=\"jsqr\"]')?.src || ''")
     assert "vendor/jsqr.min.js" in src_jsqr and "jsdelivr" not in src_jsqr, src_jsqr
-    print("OK foto QR decodificada + texto crudo en pantalla + jsQR local:", src_jsqr)
+    print("OK foto QR decodificada + parseo KuDE + texto crudo + jsQR local:", src_jsqr)
 
     # Escaneo en vivo cada 200ms con camara simulada (canvas.captureStream)
     page.evaluate("""async () => {
@@ -51,8 +55,9 @@ with sync_playwright() as p:
     page.wait_for_selector("#qr-crudo", state="visible", timeout=8000)
     crudo_vivo = page.inner_text("#qr-crudo")
     assert f"Id={CDC}" in crudo_vivo, crudo_vivo
+    assert page.input_value("#t-total") == "60000"
     assert page.is_hidden("#qr-en-vivo"), "la camara debe detenerse al detectar"
-    print("OK QR en vivo detectado y camara detenida")
+    print("OK QR en vivo detectado, parseado y camara detenida")
 
     # Offline: el vendor jsqr y qr.js deben venir del Service Worker
     page.evaluate("navigator.serviceWorker.ready")

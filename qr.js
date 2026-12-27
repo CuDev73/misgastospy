@@ -1,6 +1,62 @@
 const JSQR_LOCAL = './vendor/jsqr.min.js';
 let cargandoJsQR = null;
 
+const HOSTS_KUDE = ['ekuatia.set.gov.py', 'www.ekuatia.set.gov.py', 'ekuatia.dnit.gov.py', 'www.ekuatia.dnit.gov.py'];
+
+export function hexATexto(hex) {
+  if (!hex || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) return null;
+  let out = '';
+  for (let i = 0; i < hex.length; i += 2) out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+  return out;
+}
+
+export function parsearQRKuDE(texto) {
+  const limpio = String(texto || '').trim().replace(/&amp;/gi, '&');
+  if (!limpio) return null;
+  let url;
+  try { url = new URL(limpio); } catch { return null; }
+  if (!/^https?:$/.test(url.protocol)) return null;
+  if (!HOSTS_KUDE.includes(url.hostname)) return null;
+  if (!/\/qr\/?$/i.test(url.pathname)) return null;
+  const p = url.searchParams;
+  const cdc = (p.get('Id') || '').trim();
+  if (!/^\d{44}$/.test(cdc)) return null;
+
+  let fecha = null;
+  const fechaDec = hexATexto(p.get('dFeEmiDE') || '');
+  const mf = fechaDec && fechaDec.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (mf) {
+    const [a, m, d] = mf[1].split('-').map(Number);
+    const valida = new Date(a, m - 1, d);
+    if (valida.getFullYear() === a && valida.getMonth() === m - 1 && valida.getDate() === d) fecha = mf[1];
+  }
+  if (!fecha) {
+    const mc = cdc.slice(25, 33).match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (mc) fecha = `${mc[1]}-${mc[2]}-${mc[3]}`;
+  }
+  const entero = (clave) => {
+    const v = p.get(clave);
+    if (v == null || v.trim() === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.round(n) : null;
+  };
+  const total = entero('dTotGralOpe');
+  if (total == null || total < 0) return null;
+  const rucReceptor = (p.get('dRucRec') || '').trim() || null;
+  const rucEmisor = `${cdc.slice(2, 10)}-${cdc[10]}`;
+  return {
+    version: p.get('nVersion') || null,
+    cdc,
+    fecha,
+    ruc: rucReceptor || rucEmisor,
+    rucReceptor,
+    rucEmisor,
+    total,
+    totalIva: entero('dTotIVA'),
+    items: entero('cItems'),
+  };
+}
+
 function cargarJsQR() {
   if (globalThis.jsQR) return Promise.resolve(globalThis.jsQR);
   if (cargandoJsQR) return cargandoJsQR;
