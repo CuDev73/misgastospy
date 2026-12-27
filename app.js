@@ -161,14 +161,14 @@ function aplicarApariencia() {
   const modo = s.modo === 'sistema' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro') : s.modo;
   document.documentElement.dataset.modo = modo;
   const brand = s.paleta === 'personalizada' ? (s.acento || '#0E8A47') : (PALETAS[s.paleta] || PALETAS.quixotic);
-  const fondo = modo === 'oscuro' ? '#101316' : '#F4F5F7';
+  const fondo = modo === 'oscuro' ? '#191919' : '#FFFFFF';
   const root = document.documentElement.style;
   root.setProperty('--brand', brand);
-  root.setProperty('--brand-hover', mezclar(brand, '#000000', 0.18));
-  root.setProperty('--brand-dark', mezclar(brand, '#000000', 0.14));
-  root.setProperty('--brand-soft', mezclar(brand, fondo, modo === 'oscuro' ? 0.78 : 0.88));
-  root.setProperty('--brand-soft-2', mezclar(brand, fondo, modo === 'oscuro' ? 0.55 : 0.62));
-  root.setProperty('--sobre-brand', mezclar(brand, '#FFFFFF', 0.72).toLowerCase() === '#ffffff' ? '#FFFFFF' : '#FFFFFF');
+  root.setProperty('--brand-hover', mezclar(brand, modo === 'oscuro' ? '#FFFFFF' : '#000000', 0.15));
+  root.setProperty('--brand-dark', modo === 'oscuro' ? mezclar(brand, '#FFFFFF', 0.55) : mezclar(brand, '#000000', 0.25));
+  root.setProperty('--brand-soft', mezclar(brand, fondo, modo === 'oscuro' ? 0.8 : 0.88));
+  root.setProperty('--brand-soft-2', mezclar(brand, fondo, modo === 'oscuro' ? 0.55 : 0.72));
+  root.setProperty('--sobre-brand', '#FFFFFF');
   $('theme-color').setAttribute('content', brand);
 
   document.title = s.nombre || 'Mis gastos';
@@ -344,7 +344,7 @@ function tablaHtml(lista, completa = true) {
           <td><span class="badge">${m.origen === 'ticket' ? 'OCR' : (m.origen === 'recurrente' ? 'Recurrente' : 'Manual')}</span></td>
           <td>${m.confianza === 'revisado' ? '<span class="badge badge-warn">Revisar suma</span>' : '<span class="badge badge-ok">Coherente</span>'}</td>
           <td>${esc(m.categoria)}</td>` : ''}
-        <td class="derecha ${m.tipo === 'ingreso' ? 'texto-ok' : ''}">${m.tipo === 'ingreso' ? '+' : '−'}${gs(m.monto)}</td>
+        <td class="derecha ${m.tipo === 'ingreso' ? 'texto-ok' : 'texto-egreso'}">${m.tipo === 'ingreso' ? '+' : '−'}${gs(m.monto)}</td>
         ${completa ? `<td class="derecha"><button class="btn-texto" data-borrar="${esc(m.id)}" type="button">Borrar</button></td>` : ''}
       </tr>`).join('')}
     </tbody></table></div>`;
@@ -796,9 +796,9 @@ function enlazar() {
   document.querySelectorAll('#opciones-modo button').forEach((b) => b.addEventListener('click', async () => {
     estado.settings.modo = b.dataset.modo; aplicarApariencia(); await guardar();
   }));
-  $('opciones-paleta').innerHTML = Object.keys(PALETAS).map((p) => `
+  $('opciones-paleta').innerHTML = Object.entries(PALETAS).map(([p, color]) => `
     <button class="paleta ${p === 'personalizada' ? 'paleta-personalizada' : ''}" data-paleta="${p}" type="button" title="${esc(p)}" aria-label="Paleta ${esc(p)}">
-      <span ${PALETAS[p] ? `style="background:${PALETAS[p]}"` : ''}></span>
+      ${color ? `<span style="background:${color}"></span>` : '<span class="paleta-mezcla"><i style="background:#3B6D11"></i><i style="background:#A32D2D"></i><i style="background:#854F0B"></i><i style="background:#5F5F5F"></i></span>'}
     </button>`).join('');
   document.querySelectorAll('#opciones-paleta .paleta').forEach((b) => b.addEventListener('click', async () => {
     estado.settings.paleta = b.dataset.paleta; aplicarApariencia(); await guardar();

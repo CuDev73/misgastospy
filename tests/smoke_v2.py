@@ -80,7 +80,7 @@ with sync_playwright() as p:
     cat_ingreso = page.locator("#m-categoria option").all_inner_texts()
     assert cat_ingreso == ["Sueldo", "Venta", "Otro ingreso"], cat_ingreso
     color_ingreso = page.evaluate("getComputedStyle(document.querySelector('#selector-tipo .ingreso')).color")
-    assert color_egreso == "rgb(220, 38, 38)" and color_ingreso == "rgb(12, 119, 61)", (color_egreso, color_ingreso)
+    assert color_egreso == "rgb(163, 45, 45)" and color_ingreso == "rgb(59, 109, 17)", (color_egreso, color_ingreso)
     page.fill("#m-monto", "50000")
     page.fill("#m-comercio", "Sueldo")
     page.fill("#m-fecha", page.evaluate("new Date().toISOString().slice(0, 10)"))
@@ -89,16 +89,35 @@ with sync_playwright() as p:
     assert "₲ 50.000" in page.inner_text("#kpi-ingresos"), page.inner_text("#kpi-ingresos")
     print("OK selector Egreso (rojo, por defecto) / Ingreso (verde) + categorias de ingreso + guardar ingreso")
 
-    # Estetica: bordes rectos + tabular-nums
-    radio = page.evaluate("getComputedStyle(document.querySelector('.card')).borderRadius")
-    assert radio == "0px", radio
+    # Estetica: plano, bordes 1px, radios 6/14, Inter 400/500, 20px monto grande, tabular-nums
+    estilo = page.evaluate("""() => {
+      const cs = (sel) => getComputedStyle(document.querySelector(sel));
+      const card = cs('.card'), input = cs('.input'), btn = cs('.btn-primario');
+      const visibles = [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null);
+      return {
+        card: [card.borderTopWidth, card.borderTopStyle, card.borderRadius, card.boxShadow],
+        input: [input.borderTopWidth, input.borderTopStyle, input.borderRadius],
+        btn: [btn.borderTopWidth, btn.borderTopStyle, btn.borderRadius],
+        monto: cs('.monto-grande').fontSize,
+        pesos: [...new Set(visibles.map(e => getComputedStyle(e).fontWeight))].sort(),
+        gradientes: visibles.filter(e => getComputedStyle(e).backgroundImage !== 'none').length,
+        sombras: visibles.filter(e => getComputedStyle(e).boxShadow !== 'none').length,
+      };
+    }""")
+    assert estilo["card"] == ["1px", "solid", "14px", "none"], estilo["card"]
+    assert estilo["input"] == ["1px", "solid", "6px"], estilo["input"]
+    assert estilo["btn"] == ["1px", "solid", "6px"], estilo["btn"]
+    assert estilo["monto"] == "20px", estilo["monto"]
+    assert set(estilo["pesos"]) <= {"400", "500"}, estilo["pesos"]
+    assert estilo["gradientes"] == 0 and estilo["sombras"] == 0, estilo
     tabular = page.evaluate("getComputedStyle(document.querySelector('#kpi-gastado')).fontVariantNumeric")
     assert "tabular-nums" in tabular, tabular
-    print("OK bordes 0px + tabular-nums")
+    print("OK estetica: plano, bordes 1px, radios 6/14, pesos 400/500, monto 20px, sin sombras/gradientes, tabular-nums")
 
     # Personalizacion
     page.click("#alternar-modo")
     assert page.get_attribute("html", "data-modo") == "oscuro"
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ok').trim().toLowerCase()") == "#c0dd97"
     page.click('.barra-inferior [data-vista="ajustes"]')
     page.click('.paleta[data-paleta="vino"]')
     assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()") == "#7A3040"
