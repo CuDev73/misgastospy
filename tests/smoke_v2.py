@@ -69,6 +69,26 @@ with sync_playwright() as p:
     assert "Alquiler" not in page.inner_text("#tabla-movimientos")
     print("OK filtros y busqueda")
 
+    # Selector Egreso/Ingreso: por defecto Egreso, categorias propias y colores
+    page.click("#mov-nuevo")
+    assert page.get_attribute("#selector-tipo [data-tipo='gasto']", "class").find("activa") >= 0
+    assert page.get_attribute("#m-tipo", "value") == "gasto"
+    cat_egreso = page.locator("#m-categoria option").all_inner_texts()
+    assert "Alimentos" in cat_egreso and "Sueldo" not in cat_egreso, cat_egreso
+    color_egreso = page.evaluate("getComputedStyle(document.querySelector('#selector-tipo .egreso')).color")
+    page.click("#selector-tipo [data-tipo='ingreso']")
+    cat_ingreso = page.locator("#m-categoria option").all_inner_texts()
+    assert cat_ingreso == ["Sueldo", "Venta", "Otro ingreso"], cat_ingreso
+    color_ingreso = page.evaluate("getComputedStyle(document.querySelector('#selector-tipo .ingreso')).color")
+    assert color_egreso == "rgb(220, 38, 38)" and color_ingreso == "rgb(12, 119, 61)", (color_egreso, color_ingreso)
+    page.fill("#m-monto", "50000")
+    page.fill("#m-comercio", "Sueldo")
+    page.fill("#m-fecha", page.evaluate("new Date().toISOString().slice(0, 10)"))
+    page.click("#guardar-manual")
+    page.wait_for_selector("#vista-panel", state="visible")
+    assert "₲ 50.000" in page.inner_text("#kpi-ingresos"), page.inner_text("#kpi-ingresos")
+    print("OK selector Egreso (rojo, por defecto) / Ingreso (verde) + categorias de ingreso + guardar ingreso")
+
     # Estetica: bordes rectos + tabular-nums
     radio = page.evaluate("getComputedStyle(document.querySelector('.card')).borderRadius")
     assert radio == "0px", radio

@@ -146,14 +146,19 @@
         </div>
 
         <div id="panel-manual" class="pila">
+          <div class="selector-tipo" id="selector-tipo" role="group" aria-label="Tipo de movimiento">
+            <button class="tipo-opcion egreso activa" data-tipo="gasto" type="button" aria-pressed="true">Egreso</button>
+            <button class="tipo-opcion ingreso" data-tipo="ingreso" type="button" aria-pressed="false">Ingreso</button>
+          </div>
+          <input id="m-tipo" type="hidden" value="gasto" />
           <div class="fila-2">
-            <div class="campo">
-              <label class="texto-small" for="m-tipo">Tipo</label>
-              <select id="m-tipo" class="input"><option value="gasto">Gasto</option><option value="ingreso">Ingreso</option></select>
-            </div>
             <div class="campo">
               <label class="texto-small" for="m-monto">Monto en guaraníes</label>
               <input id="m-monto" class="input precio" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required />
+            </div>
+            <div class="campo">
+              <label class="texto-small" for="m-fecha">Fecha</label>
+              <input id="m-fecha" class="input" type="date" />
             </div>
           </div>
           <div class="fila-2">
@@ -165,10 +170,6 @@
               <label class="texto-small" for="m-categoria">Categoría</label>
               <select id="m-categoria" class="input"></select>
             </div>
-          </div>
-          <div class="campo">
-            <label class="texto-small" for="m-fecha">Fecha</label>
-            <input id="m-fecha" class="input" type="date" />
           </div>
           <button class="btn btn-primario" id="guardar-manual" type="button">Guardar</button>
         </div>

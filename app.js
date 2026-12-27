@@ -439,12 +439,23 @@ function mostrarVista(vista) {
 }
 function llenarCategorias() {
   const opciones = (l) => l.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-  $('m-categoria').innerHTML = opciones(CATEGORIAS) + opciones(INGRESOS);
+  $('m-categoria').innerHTML = opciones(esIngreso ? INGRESOS : CATEGORIAS);
   $('t-categoria').innerHTML = opciones(CATEGORIAS);
   $('f-categoria').innerHTML = opciones(CATEGORIAS) + opciones(INGRESOS);
   const ordenFrec = ['mensual', ...Object.keys(FRECUENCIAS).filter((f) => f !== 'mensual'), 'cada_x_dias'];
   $('f-frecuencia').innerHTML = ordenFrec
     .map((f, i) => `<option value="${f}"${i === 0 ? ' selected' : ''}>${f === 'cada_x_dias' ? 'Cada X días' : f.charAt(0).toUpperCase() + f.slice(1)}</option>`).join('');
+}
+function aplicarTipoManual(tipo) {
+  esIngreso = tipo === 'ingreso';
+  $('m-tipo').value = esIngreso ? 'ingreso' : 'gasto';
+  document.querySelectorAll('#selector-tipo .tipo-opcion').forEach((b) => {
+    const activa = b.dataset.tipo === $('m-tipo').value;
+    b.classList.toggle('activa', activa);
+    b.setAttribute('aria-pressed', activa ? 'true' : 'false');
+  });
+  $('m-categoria').innerHTML = (esIngreso ? INGRESOS : CATEGORIAS)
+    .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
 }
 function sincronizarAjustes() {
   const s = estado.settings;
@@ -467,6 +478,7 @@ function agregarMovimiento(m) {
 }
 function abrirAlta(tab) {
   $('panel-alta').classList.remove('oculto');
+  if (tab === 'manual') aplicarTipoManual('gasto');
   document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.classList.toggle('activa', b.dataset.tab === tab));
   $('panel-manual').classList.toggle('oculto', tab !== 'manual');
   $('panel-ticket').classList.toggle('oculto', tab !== 'ticket');
@@ -607,10 +619,7 @@ function enlazar() {
   }));
   $('buscar-mov').addEventListener('input', renderMovimientos);
 
-  $('m-tipo').addEventListener('change', () => {
-    esIngreso = $('m-tipo').value === 'ingreso';
-    $('m-categoria').innerHTML = (esIngreso ? INGRESOS : CATEGORIAS).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-  });
+  document.querySelectorAll('#selector-tipo .tipo-opcion').forEach((b) => b.addEventListener('click', () => aplicarTipoManual(b.dataset.tipo)));
   $('m-comercio').addEventListener('input', () => {
     if (!esIngreso && !$('m-comercio').dataset.tocado) $('m-categoria').value = sugerirCategoria($('m-comercio').value);
   });
