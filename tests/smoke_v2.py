@@ -1,5 +1,7 @@
+import os
 from playwright.sync_api import sync_playwright
 
+URL = os.environ.get("URL_SMOKE", "http://127.0.0.1:8080")
 errores = []
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
@@ -7,7 +9,7 @@ with sync_playwright() as p:
     page = ctx.new_page()
     page.on("pageerror", lambda e: errores.append(f"pageerror: {e}"))
     page.on("console", lambda m: errores.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
-    page.goto("http://127.0.0.1:8080", wait_until="networkidle")
+    page.goto(URL, wait_until="networkidle")
 
     # 4 secciones
     for vista in ["panel", "movimientos", "fijos", "ajustes"]:
