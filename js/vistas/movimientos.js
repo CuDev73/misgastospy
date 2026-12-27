@@ -1,6 +1,6 @@
 import { $, esc, gs, aviso, tablaHtml } from '../ui.js';
 import { app } from '../estado.js';
-import { CATEGORIAS, INGRESOS, FRECUENCIAS, hoyISO, sugerirCategoria } from '../calculos.js';
+import { FRECUENCIAS, hoyISO, sugerirCategoria, obtenerCategorias } from '../calculos.js';
 import { iniciarEscanerQR, parsearQRKuDE } from '../qr.js';
 import { renderResumen } from './resumen.js';
 export function renderMovimientos() {
@@ -13,11 +13,17 @@ export function renderMovimientos() {
   $('tabla-movimientos').innerHTML = tablaHtml(lista, true);
 }
 
+function opcionesCategorias(estado, tipo) {
+  return obtenerCategorias(estado, tipo).map((c) => `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`).join('');
+}
+
 export function llenarCategorias() {
-  const opciones = (l) => l.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-  $('m-categoria').innerHTML = opciones(app.esIngreso ? INGRESOS : CATEGORIAS);
-  $('t-categoria').innerHTML = opciones(CATEGORIAS);
-  $('f-categoria').innerHTML = opciones(CATEGORIAS) + opciones(INGRESOS);
+  // Usa las categorías personalizables (activas), separadas por tipo.
+  const gastos = obtenerCategorias(app.estado, 'gasto');
+  const ingresos = obtenerCategorias(app.estado, 'ingreso');
+  $('m-categoria').innerHTML = (app.esIngreso ? opcionesCategorias(app.estado, 'ingreso') : opcionesCategorias(app.estado, 'gasto'));
+  $('t-categoria').innerHTML = opcionesCategorias(app.estado, 'gasto');
+  $('f-categoria').innerHTML = [...gastos, ...ingresos].map((c) => `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`).join('');
   const ordenFrec = ['mensual', ...Object.keys(FRECUENCIAS).filter((f) => f !== 'mensual'), 'cada_x_dias'];
   $('f-frecuencia').innerHTML = ordenFrec
     .map((f, i) => `<option value="${f}"${i === 0 ? ' selected' : ''}>${f === 'cada_x_dias' ? 'Cada X días' : f.charAt(0).toUpperCase() + f.slice(1)}</option>`).join('');
@@ -31,8 +37,7 @@ export function aplicarTipoManual(tipo) {
     b.classList.toggle('activa', activa);
     b.setAttribute('aria-pressed', activa ? 'true' : 'false');
   });
-  $('m-categoria').innerHTML = (app.esIngreso ? INGRESOS : CATEGORIAS)
-    .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  $('m-categoria').innerHTML = (app.esIngreso ? opcionesCategorias(app.estado, 'ingreso') : opcionesCategorias(app.estado, 'gasto'));
 }
 
 export function abrirAlta(tab) {

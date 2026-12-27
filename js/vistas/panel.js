@@ -1,6 +1,6 @@
 import { $, gs, tablaHtml } from '../ui.js';
 import { app } from '../estado.js';
-import { hoyISO, nombreMes, movsDelMes, sumaTipo, comprometidoMes } from '../calculos.js';
+import { hoyISO, nombreMes, movsDelMes, sumaTipo, comprometidoMes, reservaTotal, excesoReserva } from '../calculos.js';
 
 export function renderPanel() {
   const estado = app.estado;
@@ -11,7 +11,9 @@ export function renderPanel() {
   const presupuesto = Number(estado.settings.presupuesto || 0);
   const comprometido = comprometidoMes(estado);
   const gastosVariables = sumaTipo(actual.filter((m) => !m.recurrenteId), 'gasto');
-  const disponible = presupuesto - comprometido - gastosVariables;
+  const disponibleActualCalc = presupuesto - comprometido - gastosVariables;
+  const reservado = reservaTotal(estado);
+  const disponible = disponibleActualCalc - reservado;
   const nombre = estado.settings.nombre || '';
   const hora = new Date().getHours();
   const saludo = hora < 12 ? 'Buenos días' : (hora < 20 ? 'Buenas tardes' : 'Buenas noches');
@@ -19,6 +21,17 @@ export function renderPanel() {
   $('periodo').textContent = `${nombreMes(hoyISO())} · ${actual.length} movimientos`;
   $('kpi-podes-gastar').textContent = gs(disponible);
   $('kpi-podes-gastar').className = `monto-grande ${disponible < 0 ? 'texto-danger' : ''}`;
+  const detalle = $('kpi-podes-detalle');
+  const exceso = excesoReserva(estado);
+  if (reservado > 0 && exceso > 0) {
+    detalle.textContent = `Inconsistencia: faltan ${gs(exceso)} para cubrir reservas. Disponible del mes ${gs(disponibleActualCalc)} − reservado ${gs(reservado)}.`;
+    detalle.className = 'texto-small texto-viejo';
+  } else {
+    detalle.textContent = reservado > 0
+      ? `Disponible del mes ${gs(disponibleActualCalc)} − reservado en metas ${gs(reservado)}.`
+      : 'Presupuesto − comprometido − gastado';
+    detalle.className = 'texto-small';
+  }
   $('kpi-gastado').textContent = gs(gastos);
   $('kpi-ingresos').textContent = gs(ingresos);
   const recientes = estado.movimientos.slice()

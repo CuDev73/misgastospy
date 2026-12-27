@@ -38,10 +38,10 @@ export function renderFijos() {
   }
 
   // Agrupar fijos activos
-  const grupos = { 'vencidos': [], 'esta-semana': [], 'mas-adelante': [], 'pagados': [] };
+  const grupos = { 'vencido': [], 'esta-semana': [], 'mas-adelante': [], 'pagado': [] };
   activos.forEach((r) => {
     const g = grupoFijo(r);
-    if (g) grupos[g].push(r);
+    if (g && grupos[g]) grupos[g].push(r);
   });
 
   // Helper: crear fila de 56px
@@ -69,9 +69,9 @@ export function renderFijos() {
 
   const htmlItems = [];
   // Vencidos primero
-  if (grupos['vencidos'].length) {
+  if (grupos['vencido'].length) {
     htmlItems.push('<h3 class="texto-h3" style="margin:4px 0 6px 0; font-size:11px; font-weight:500; color:var(--egreso);">Vencidos</h3>');
-    htmlItems.push('<div class="fijo-lista">' + grupos['vencidos'].map(filaFijo).join('') + '</div>');
+    htmlItems.push('<div class="fijo-lista">' + grupos['vencido'].map(filaFijo).join('') + '</div>');
   }
   // Esta semana
   if (grupos['esta-semana'].length) {
@@ -84,9 +84,9 @@ export function renderFijos() {
     htmlItems.push('<div class="fijo-lista">' + grupos['mas-adelante'].map(filaFijo).join('') + '</div>');
   }
   // Pagados
-  if (grupos['pagados'].length) {
+  if (grupos['pagado'].length) {
     htmlItems.push('<h3 class="texto-h3" style="margin:4px 0 6px 0; font-size:11px; font-weight:500; color:var(--ok);">Pagados</h3>');
-    htmlItems.push('<div class="fijo-lista">' + grupos['pagados'].map(filaFijo).join('') + '</div>');
+    htmlItems.push('<div class="fijo-lista">' + grupos['pagado'].map(filaFijo).join('') + '</div>');
   }
 
   // Si no hay fijos activos, mostrar mensaje

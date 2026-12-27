@@ -1,4 +1,4 @@
-const CACHE = 'gastos-v8';
+const CACHE = 'gastos-v16';
 const SHELL = [
   './',
   './index.html',
@@ -19,9 +19,13 @@ const SHELL = [
   './js/vistas/resumen.js',
   './js/vistas/movimientos.js',
   './js/vistas/fijos.js',
+  './js/vistas/ahorros.js',
   './js/vistas/ajustes.js',
   './vendor/jsqr.min.js',
   './assets/icon.svg',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
+  './assets/apple-touch-icon.png',
   './assets/fonts/Inter-Variable.woff2',
   './manifest.webmanifest',
 ];

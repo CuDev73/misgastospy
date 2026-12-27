@@ -7,7 +7,7 @@
   <meta name="description" content="Finanzas personales en guaraníes: gastos, tickets, fijos y presupuesto. Tus datos quedan en tu celular." />
   <title>Mis gastos</title>
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./css/tokens.css" />
   <link rel="stylesheet" href="./css/styles.css" />
@@ -31,6 +31,7 @@
     <button class="item" data-vista="movimientos" type="button" title="Movimientos" aria-label="Movimientos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l11 0"/><path d="M9 12l11 0"/><path d="M9 18l11 0"/><path d="M5 6l0 .01"/><path d="M5 12l0 .01"/><path d="M5 18l0 .01"/></svg></button>
     <button class="item item-nuevo" data-accion="nuevo" type="button" title="Nuevo movimiento" aria-label="Nuevo movimiento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l0 14"/><path d="M5 12l14 0"/></svg></button>
     <button class="item" data-vista="fijos" type="button" title="Fijos" aria-label="Fijos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3"/></svg></button>
+    <button class="item" data-vista="ahorros" type="button" title="Ahorros" aria-label="Ahorros"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 9l1 0a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1l-1 0"/><path d="M14 5a3 3 0 0 0-3 3v1h-2.5a4.5 4.5 0 1 0 0 9h7a4.5 4.5 0 0 0 2.5-8.22V8a3 3 0 0 0-4-3z"/><path d="M9 12h.01"/></svg></button>
     <button class="item" data-vista="ajustes" type="button" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1.135 .688 2.63 -.127 2.572 -1.065z"/><circle cx="12" cy="12" r="3"/></svg></button>
   </aside>
 
@@ -272,6 +273,122 @@
       </section>
     </section>
 
+    <!-- AHORROS -->
+    <section id="vista-ahorros" class="vista oculto pila">
+      <div class="encabezado-vista">
+        <div><h1>Ahorros</h1><p class="texto-small">Metas separadas del gasto diario. El modo reservado descuenta del disponible real.</p></div>
+        <div class="acciones"><button class="btn btn-primario" id="nueva-meta" type="button">+ Nueva meta</button></div>
+      </div>
+
+      <div class="fila-2">
+        <section class="card pila">
+          <h2 class="texto-h2">Total en seguimiento</h2>
+          <p class="monto-medio" id="ahorro-total-seguimiento">₲ 0</p>
+        </section>
+        <section class="card pila">
+          <h2 class="texto-h2">Total reservado</h2>
+          <p class="monto-medio" id="ahorro-total-reservado">₲ 0</p>
+        </section>
+      </div>
+      <div class="fila-2">
+        <section class="card pila">
+          <h2 class="texto-h2">Disponible real</h2>
+          <p class="monto-medio" id="ahorro-disponible-real">₲ 0</p>
+          <p class="texto-small" id="ahorro-disponible-detalle">Disponible del mes − reservado</p>
+        </section>
+        <section class="card pila">
+          <h2 class="texto-h2">Metas activas</h2>
+          <p class="monto-medio" id="ahorro-metas-activas">0</p>
+        </section>
+      </div>
+      <p id="ahorro-alerta" class="texto-small texto-viejo oculto"></p>
+
+      <div id="panel-meta" class="card pila oculto">
+        <div class="card-titulo"><h2 class="texto-h2" id="titulo-meta">Nueva meta</h2><button class="btn-texto" id="cerrar-meta" type="button">Cerrar</button></div>
+        <input id="meta-id" type="hidden" />
+        <div class="fila-2">
+          <div class="campo"><label class="texto-small" for="meta-nombre">Nombre</label><input id="meta-nombre" class="input" type="text" placeholder="Viaje, emergencia…" /></div>
+          <div class="campo"><label class="texto-small" for="meta-objetivo">Objetivo (₲)</label><input id="meta-objetivo" class="input precio" type="number" min="1" step="1000" inputmode="numeric" /></div>
+        </div>
+        <div class="fila-2">
+          <div class="campo"><label class="texto-small" for="meta-modo">Modo</label>
+            <select id="meta-modo" class="input">
+              <option value="seguimiento">Seguimiento (no afecta disponible)</option>
+              <option value="reservado">Reservado (descuenta del disponible real)</option>
+            </select>
+          </div>
+          <div class="campo"><label class="texto-small" for="meta-fecha">Fecha objetivo (opcional)</label><input id="meta-fecha" class="input" type="date" /></div>
+        </div>
+        <div class="fila-3">
+          <div class="campo"><label class="texto-small" for="meta-icono">Icono (emoji)</label><input id="meta-icono" class="input" type="text" maxlength="4" placeholder="💰" /></div>
+          <div class="campo"><label class="texto-small" for="meta-color">Color</label><input id="meta-color" class="input" type="color" value="#0E8A47" /></div>
+          <div class="campo"><label class="texto-small" for="meta-inicial">Monto inicial (₲, opcional)</label><input id="meta-inicial" class="input precio" type="number" min="0" step="1000" inputmode="numeric" /></div>
+        </div>
+        <div class="campo"><label class="texto-small" for="meta-desc">Descripción (opcional)</label><input id="meta-desc" class="input" type="text" /></div>
+        <p class="texto-small" id="meta-aviso-modo">Seguimiento: solo registra el progreso. Reservado: el saldo se descuenta del dinero disponible.</p>
+        <button class="btn btn-primario" id="guardar-meta" type="button">Guardar meta</button>
+      </div>
+
+      <section class="card pila">
+        <h2 class="texto-h2">Metas</h2>
+        <div id="lista-metas"></div>
+      </section>
+
+      <div id="panel-detalle-meta" class="card pila oculto">
+        <div class="card-titulo">
+          <h2 class="texto-h2" id="detalle-meta-nombre">Meta</h2>
+          <button class="btn-texto" id="cerrar-detalle-meta" type="button">Cerrar</button>
+        </div>
+        <p class="texto-small" id="detalle-meta-info"></p>
+        <p class="monto-medio" id="detalle-meta-saldo">₲ 0</p>
+        <div class="barra-progreso"><div class="barra-progreso-relleno" id="detalle-meta-barra" style="width:0%"></div></div>
+        <p class="texto-small" id="detalle-meta-progreso"></p>
+
+        <div class="fila-2">
+          <div class="campo"><label class="texto-small" for="meta-op-monto">Monto (₲)</label><input id="meta-op-monto" class="input precio" type="number" min="1" step="1000" inputmode="numeric" /></div>
+          <div class="campo"><label class="texto-small" for="meta-op-fecha">Fecha</label><input id="meta-op-fecha" class="input" type="date" /></div>
+        </div>
+        <div class="campo"><label class="texto-small" for="meta-op-desc">Nota (opcional)</label><input id="meta-op-desc" class="input" type="text" /></div>
+        <div class="fila-botones">
+          <button class="btn btn-primario" id="meta-aportar" type="button">Aportar</button>
+          <button class="btn btn-secundario" id="meta-retirar" type="button">Retirar</button>
+        </div>
+
+        <div class="fila-botones">
+          <button class="btn btn-secundario" id="meta-editar" type="button">Editar</button>
+          <button class="btn btn-secundario" id="meta-pausar" type="button">Pausar</button>
+          <button class="btn btn-secundario" id="meta-completar" type="button">Marcar como completada</button>
+          <button class="btn btn-secundario" id="meta-convertir" type="button">Cambiar modo</button>
+          <button class="btn-texto" id="meta-archivar" type="button">Archivar</button>
+        </div>
+
+        <div id="meta-transferir-normal" class="pila oculto">
+          <h3 class="texto-h2">Transferir a otra meta reservada</h3>
+          <p class="texto-small">Mueve dinero entre metas reservadas activas. No cambia el total reservado ni el disponible.</p>
+          <div class="fila-2">
+            <div class="campo"><label class="texto-small" for="meta-transferir-normal-destino">Meta destino</label><select id="meta-transferir-normal-destino" class="input"></select></div>
+            <div class="campo"><label class="texto-small" for="meta-transferir-normal-monto">Monto (₲)</label><input id="meta-transferir-normal-monto" class="input precio" type="number" min="1" step="1000" inputmode="numeric" /></div>
+          </div>
+          <button class="btn btn-secundario" id="meta-transferir-normal-btn" type="button">Transferir</button>
+        </div>
+
+        <div id="meta-resolver" class="pila oculto">
+          <h3 class="texto-h2">Resolver saldo reservado para archivar</h3>
+          <p class="texto-small" id="meta-resolver-info"></p>
+          <div class="fila-botones">
+            <button class="btn btn-secundario" id="meta-liberar" type="button">Liberar al disponible</button>
+          </div>
+          <div class="fila-2">
+            <div class="campo"><label class="texto-small" for="meta-transferir-destino">Transferir a meta reservada</label><select id="meta-transferir-destino" class="input"></select></div>
+            <div class="campo" style="align-self:end"><button class="btn btn-secundario" id="meta-transferir" type="button">Transferir saldo</button></div>
+          </div>
+        </div>
+
+        <h3 class="texto-h2">Historial</h3>
+        <div id="meta-historial"></div>
+      </div>
+    </section>
+
     <!-- AJUSTES -->
     <section id="vista-ajustes" class="vista oculto pila">
       <div class="card pila">
@@ -309,6 +426,26 @@
       </div>
 
       <div class="card pila">
+        <h2 class="texto-h2">Categorías</h2>
+        <p class="texto-small">Gastos e ingresos. Creá, renombrá, cambiá icono y color, activá o desactivá. Una categoría desactivada sigue en el historial pero no aparece en nuevos registros.</p>
+        <div id="lista-categorias"></div>
+        <div class="fila-2">
+          <div class="campo">
+            <label class="texto-small" for="cat-nuevo-nombre">Nuevo nombre</label>
+            <input id="cat-nuevo-nombre" class="input" type="text" />
+          </div>
+          <div class="campo">
+            <label class="texto-small" for="cat-nuevo-tipo">Tipo</label>
+            <select id="cat-nuevo-tipo" class="input">
+              <option value="gasto">Gasto</option>
+              <option value="ingreso">Ingreso</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-primario" id="cat-nueva" type="button">Crear categoría</button>
+      </div>
+
+      <div class="card pila">
         <h2 class="texto-h2">Presupuesto y seguridad</h2>
         <div class="campo">
           <label class="texto-small" for="aj-presupuesto">Presupuesto mensual total (₲)</label>
@@ -340,6 +477,31 @@
         </div>
         <button class="btn-texto texto-viejo" id="borrar-todo" type="button">Borrar todos los datos</button>
       </div>
+
+      <div class="card pila">
+        <h2 class="texto-h2">Ayuda y soporte</h2>
+        <p class="texto-small">Guía rápida para instalar la app y usarla sin conexión.</p>
+        <div class="campo">
+          <span class="texto-small">Instalar en Android</span>
+          <p class="texto-small">Abrí la app en Chrome, tocá el menú (⋮) y seleccioná «Agregar a pantalla de inicio».</p>
+        </div>
+        <div class="campo">
+          <span class="texto-small">Instalar en iPhone</span>
+          <p class="texto-small">En Safari, tocá el botón de compartir y seleccioná «Agregar a Pantalla deInicio».</p>
+        </div>
+        <div class="campo">
+          <span class="texto-small">Instalar en computadora</span>
+          <p class="texto-small">Abrí la URL en cualquier navegador; si el navegador soporta PWA, verás el ícono de instalación en la barra de direcciones.</p>
+        </div>
+        <div class="campo">
+          <span class="texto-small">Funcionamiento offline</span>
+          <p class="texto-small">Después de la primera carga (descarga del motor OCR), la app funciona sin internet. Tus datos quedan en el IndexedDB de tu dispositivo.</p>
+        </div>
+        <div class="campo">
+          <span class="texto-small">Privacidad</span>
+          <p class="texto-small">Ninguna foto se sube a ningún servidor; todos los datos se guardan en tu celular.</p>
+        </div>
+      </div>
     </section>
 
     <nav class="barra-inferior" aria-label="Navegación principal">
@@ -357,6 +519,10 @@
       <button class="nav-item" data-vista="fijos" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3"/></svg>
         <span>Fijos</span>
+      </button>
+      <button class="nav-item" data-vista="ahorros" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 9l1 0a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1l-1 0"/><path d="M14 5a3 3 0 0 0-3 3v1h-2.5a4.5 4.5 0 1 0 0 9h7a4.5 4.5 0 0 0 2.5-8.22V8a3 3 0 0 0-4-3z"/><path d="M9 12h.01"/></svg>
+        <span>Ahorros</span>
       </button>
       <button class="nav-item" data-vista="ajustes" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1.135 .688 2.63 -.127 2.572 -1.065z"/><circle cx="12" cy="12" r="3"/></svg>

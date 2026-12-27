@@ -17,8 +17,9 @@ export const app = {
   ocrActual: null,
 };
 
-export async function guardar() {
-  await escribirRegistro(await serializar(app.estado, app.claveActiva, app.saltActivo || []));
+export async function guardar(nuevoEstado) {
+  const estado = nuevoEstado === undefined ? app.estado : nuevoEstado;
+  await escribirRegistro(await serializar(estado, app.claveActiva, app.saltActivo || []));
 }
 
 export async function cargarEstado() {

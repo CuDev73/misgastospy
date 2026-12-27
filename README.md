@@ -1,15 +1,14 @@
 # PWA de finanzas personales (MVP)
 
-App instalable en el celular, **gratis, offline y sin cuentas**. Registrá gastos e ingresos en guaraníes, escaneá tickets con OCR local, leé el QR del KuDE, revisá los datos antes de guardar y seguí tu presupuesto mensual.
+App web progresiva (PWA) que funciona **sin cuentas**. Registrá gastos e ingresos en guaraníes, escaneá tickets con OCR local, leé el QR del KuDE, revisá los datos antes de guardar y seguí tu presupuesto mensual. Funciona offline después de la primera carga.
 
 ## Cómo probarla
 
 ```bash
-cd pwa
 python3 -m http.server 8080
 ```
 
-Abrí `http://localhost:8080` (en el celular, `http://IP-DE-TU-PC:8080` en la misma Wi-Fi). Para instalarla como app: menú del navegador → «Agregar a pantalla de inicio» / «Instalar app».
+Abrí `http://localhost:8080` (en el celular, `http://IP-DE-TU-PC:8080` en la misma Wi-Fi). Para la guía de instalación por dispositivo (Android, iPhone, computadora), andá a **Ajustes → Ayuda y soporte**.
 
 > La PWA y WebCrypto necesitan `localhost` o **HTTPS** para funcionar. Si la subís a un hosting gratuito con SSL (InfinityFree, Netlify, Vercel, Cloudflare Pages), funciona igual sin backend.
 
@@ -18,10 +17,10 @@ Abrí `http://localhost:8080` (en el celular, `http://IP-DE-TU-PC:8080` en la mi
 Módulos ES nativos, **sin build ni dependencias npm**:
 
 ```
-pwa/
-├── index.html               # único HTML, 4 vistas + barra inferior de 5 lugares
+├── index.html               # único HTML, 4 vistas + barra inferior de 5 lugares + guía Ayuda en Ajustes
 ├── manifest.webmanifest
 ├── sw.js                    # Service Worker (cachea todo el shell)
+├── reglas.md                # reglas y lecciones aprendidas
 ├── css/
 │   ├── tokens.css           # @font-face + variables claro/oscuro
 │   └── styles.css           # componentes (plano, bordes 1px, radios 6/14px)
@@ -48,20 +47,28 @@ pwa/
 │   └── fonts/Inter-Variable.woff2   # Inter auto-hospedada (400/500)
 ├── vendor/
 │   └── jsqr.min.js          # lector QR local (respaldo de BarcodeDetector)
-└── tests/                   # tests unitarios (node:test) y smokes Playwright
+├── tests/
+│   ├── validacion.test.mjs   # tests unitarios (node:test)
+│   ├── qr.test.mjs          # Tests de QR
+│   ├── estructura.test.mjs  # Tests de estructura
+│   ├── categorias.test.mjs  # Tests de categorías personalizables
+│   ├── smoke_ocr.py         # Tests de OCR (Python/Playwright)
+│   └── smoke_qr.py          # Tests de QR (Python/Playwright)
 ```
 
 ## Qué hace
 
-- **Navegación inferior fija** de 5 lugares (Inicio, Movimientos, «+» central, Fijos, Ajustes): el botón central verde abre el alta de egreso o ingreso; **Inicio** muestra solo disponible del mes, gastado, ingresado y últimos 5 movimientos; el gráfico, el saldo proyectado y la comparación con el mes anterior viven en la pestaña **Resumen** dentro de Movimientos.
-- **Alta manual** de gastos e ingresos con selector grande Egreso/Ingreso: monto, fecha, categoría (sugerida por reglas), comercio y nota.
+- **Navegación inferior fija** de 5 lugares (Inicio, Movimientos, «+» central, Fijos, Ajustes): el botón central (verde suave) abre el alta de egreso o ingreso; **Inicio** muestra solo disponible del mes, gastado, ingresado y últimos 5 movimientos; el gráfico, el saldo proyectado y la comparación con el mes anterior viven en la pestaña **Resumen** dentro de Movimientos.
+- **Alta manual** de gastos e ingresos con selector grande Egreso/Ingreso: monto, fecha, categoría (sugerida por reglas) y comercio.
 - **Ticket**: foto o galería → preprocesado local (gris, contraste, Otsu, ancho mínimo 1600 px) → **Tesseract.js en el dispositivo** (PSM 6) → extracción de comercio, fecha, ítems y total → **validación aritmética** (`suma de ítems + IVA` vs `total`) → **pantalla editable** antes de guardar. Nunca se guarda un monto sin confirmación.
 - **QR del KuDE (opcional)**: lee el CDC de 44 dígitos, fecha de emisión, RUC receptor/emisor, total e IVA desde la URL del QR (con `BarcodeDetector` si existe o `jsQR` local si no), escaneo en vivo o desde foto, y muestra el texto crudo. Si hay KuDE, su fecha y total tienen prioridad sobre el OCR y se contrasta la suma de los ítems contra el total del QR.
 - **Fijos y recurrentes**: alquiler, servicios, suscripciones e ingresos recurrentes; auto-post idempotente, pago confirmado, pausa/edición y cálculo de «Podés gastar hoy» sin doble descuento.
 - **Presupuesto mensual** total y por categoría.
 - **Personalización**: modo claro/oscuro/sistema, 4 paletas + color propio, ícono propio, nombre de la app y **contraseña opcional** (cifra los datos con AES-GCM / PBKDF2 en el propio celular, salt en metadatos).
 - **Exportar/importar** JSON y CSV (`;` + BOM UTF-8 para Excel en español).
-- **Estética plana con bordes**: sin sombras ni degradados, Inter 400/500, escala de espaciado 4/8/12/16/24, radios 6 px (controles) y 14 px (tarjetas), colores semánticos verde/rojo/ámbar en claro y oscuro.
+- **Estética plana con bordes**: sin sombras ni degradados, Inter 400/500, escala de espaciado 4/8/12/16/24, radios 6 px (controles) y 14 px (tarjetas) (con valores menores en controles auxiliares), colores semánticos verde/rojo/ámbar en claro y oscuro.
+- **Categorías personalizables**: en Ajustes podés crear categorías de gastos e ingresos, editar nombre, icono y color, activar/desactivar (una categoría desactivada sigue en el historial pero no aparece en nuevos registros) y borrar solo si no se usan. Las iniciales (Alimentos, Limpieza, Transporte, Salud, Hogar, Tecnología, Educación, Suscripciones y Sueldo, Venta, Otro ingreso) son sugerencias.
+- **Ayuda y soporte**: en Ajustes, guía de instalación para Android, iPhone y computadora, y notas sobre el funcionamiento offline y la privacidad.
 
 ## Verificación
 
@@ -69,7 +76,7 @@ Sin dependencias npm; se corre con Node 22+ y Playwright (Python):
 
 ```bash
 for f in js/*.js js/vistas/*.js sw.js; do node --check "$f" || exit 1; done
-node --test tests/validacion.test.mjs tests/qr.test.mjs tests/estructura.test.mjs
+node --test tests/validacion.test.mjs tests/qr.test.mjs tests/estructura.test.mjs tests/categorias.test.mjs tests/ahorros.test.mjs
 python3 tests/smoke_v2.py    # servidor local en :8080
 python3 tests/smoke_ocr.py
 python3 tests/smoke_qr.py
@@ -86,6 +93,6 @@ Todo se guarda en **IndexedDB de tu dispositivo**. No hay servidor, no hay login
 ## Límites honestos del MVP
 
 - El OCR en papel térmico arrugado o con poca luz se equivoca; por eso la validación y la revisión humana son obligatorias.
-- Los modelos de OCR pesan ~10–30 MB la primera vez (luego quedan en caché).
+- El motor OCR se descarga la primera vez (requiere conexión) y queda en caché.
 - Borrar los datos de navegación o cambiar de celular borra la información si no exportaste una copia.
 - No incluye pagos, anuncios ni Play Store.

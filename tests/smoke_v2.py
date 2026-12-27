@@ -11,13 +11,13 @@ with sync_playwright() as p:
     page.on("console", lambda m: errores.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
     page.goto(URL, wait_until="networkidle")
 
-    # 4 secciones
-    for vista in ["panel", "movimientos", "fijos", "ajustes"]:
+    # 5 secciones
+    for vista in ["panel", "movimientos", "fijos", "ahorros", "ajustes"]:
         page.click(f'.barra-inferior [data-vista="{vista}"]')
         assert page.is_visible(f"#vista-{vista}"), vista
-    print("OK 4 secciones")
+    print("OK 5 secciones")
 
-    # Navegacion inferior: 5 lugares, "+" central 44x44 radio 8px verde suave, iconos 20px y etiquetas 11px
+    # Navegacion inferior: 6 lugares, "+" central 44x44 radio 8px verde suave, iconos 20px y etiquetas 11px
     nav = page.evaluate("""() => {
       const bar = document.querySelector('.barra-inferior');
       const items = [...bar.querySelectorAll('.nav-item')];
@@ -34,11 +34,11 @@ with sync_playwright() as p:
         alto: item.getBoundingClientRect().height,
       };
     }""")
-    assert nav["cantidad"] == 5, nav
-    assert nav["etiquetas"] == ["Inicio", "Movimientos", "Fijos", "Ajustes"], nav
+    assert nav["cantidad"] == 6, nav
+    assert nav["etiquetas"] == ["Inicio", "Movimientos", "Fijos", "Ahorros", "Ajustes"], nav
     assert nav["mas"] == [44, 44, "8px", "rgb(226, 241, 233)", "1px"], nav["mas"]
     assert nav["icono"] == 20 and nav["etiqueta"] == "11px" and nav["alto"] >= 44, nav
-    print("OK barra inferior 5 lugares + boton central 44px radio 8px verde suave")
+    print("OK barra inferior 6 lugares + boton central 44px radio 8px verde suave")
 
     # Alta manual desde el boton central
     page.click('.barra-inferior [data-vista="movimientos"]')
