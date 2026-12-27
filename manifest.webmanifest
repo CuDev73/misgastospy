@@ -1,0 +1,14 @@
+{
+  "name": "Mis gastos",
+  "short_name": "Gastos",
+  "description": "Registrá tus gastos y presupuesto. Tus datos quedan en tu celular.",
+  "lang": "es-PY",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FAFAF8",
+  "theme_color": "#0F4C5C",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

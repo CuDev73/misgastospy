@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="es-PY">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F4C5C" id="theme-color" />
+  <meta name="description" content="Registrá tus gastos y presupuesto. Tus datos quedan en tu celular." />
+  <title>Mis gastos</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="bloqueo" class="pantalla-bloqueo oculto">
+    <div class="bloqueo-caja">
+      <div class="marca-mini" id="bloqueo-icono"></div>
+      <h1 class="texto-h1" id="bloqueo-titulo">Mis gastos</h1>
+      <p class="texto-small muted">Ingresá tu contraseña para abrir.</p>
+      <form id="form-desbloqueo" class="pila">
+        <input id="pin-entrada" class="input" type="password" autocomplete="current-password" placeholder="Contraseña" required />
+        <p id="pin-error" class="texto-small texto-viejo oculto">Contraseña incorrecta.</p>
+        <button class="btn btn-primario" type="submit">Abrir</button>
+      </form>
+    </div>
+  </div>
+
+  <main id="app" class="contenedor">
+    <header class="header">
+      <div class="header-marca">
+        <div class="marca-icono" id="icono-app"></div>
+        <div>
+          <h1 class="texto-h1" id="nombre-app">Mis gastos</h1>
+          <p class="texto-small muted" id="fecha-hoy"></p>
+        </div>
+      </div>
+      <button class="btn-icono" id="alternar-modo" type="button" aria-label="Cambiar entre modo claro y oscuro" title="Modo claro u oscuro"></button>
+    </header>
+
+    <section id="vista-inicio" class="vista"></section>
+
+    <section id="vista-agregar" class="vista oculto">
+      <div class="pestañas" role="tablist">
+        <button class="pestaña activa" data-tab="manual" role="tab" type="button">Manual</button>
+        <button class="pestaña" data-tab="ticket" role="tab" type="button">Ticket</button>
+      </div>
+      <div id="panel-manual" class="card pila">
+        <div class="campo">
+          <label class="texto-small muted" for="m-tipo">Tipo</label>
+          <select id="m-tipo" class="input">
+            <option value="gasto">Gasto</option>
+            <option value="ingreso">Ingreso</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label class="texto-small muted" for="m-monto">Monto en guaraníes</label>
+          <input id="m-monto" class="input precio" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required />
+        </div>
+        <div class="fila-2">
+          <div class="campo">
+            <label class="texto-small muted" for="m-comercio">Comercio o origen</label>
+            <input id="m-comercio" class="input" type="text" placeholder="Superseis, sueldo…" />
+          </div>
+          <div class="campo">
+            <label class="texto-small muted" for="m-categoria">Categoría</label>
+            <select id="m-categoria" class="input"></select>
+          </div>
+        </div>
+        <div class="campo">
+          <label class="texto-small muted" for="m-fecha">Fecha</label>
+          <input id="m-fecha" class="input" type="date" />
+        </div>
+        <button class="btn btn-primario" id="guardar-manual" type="button">Guardar</button>
+      </div>
+
+      <div id="panel-ticket" class="pila oculto">
+        <div class="card pila">
+          <p class="texto-small muted">Sacá una foto del ticket o elegila de la galería. La lectura se hace en tu celular, sin subirla a ningún servidor.</p>
+          <input id="ticket-archivo" class="oculto" type="file" accept="image/*" capture="environment" />
+          <label for="ticket-archivo" class="btn btn-primario bloque">Elegir o sacar foto</label>
+          <button class="btn btn-secundario bloque" id="leer-qr" type="button">Leer QR del KuDE (opcional)</button>
+          <p id="ticket-cdc" class="texto-small muted oculto"></p>
+          <p id="ticket-estado" class="texto-small muted"></p>
+          <img id="ticket-vista" class="ticket-vista oculto" alt="Vista previa del ticket" />
+        </div>
+        <div id="revision-ticket" class="card pila oculto">
+          <h2 class="texto-h2">Revisá los datos</h2>
+          <p id="ticket-coherencia" class="texto-small"></p>
+          <div class="fila-2">
+            <div class="campo">
+              <label class="texto-small muted" for="t-comercio">Comercio</label>
+              <input id="t-comercio" class="input" type="text" />
+            </div>
+            <div class="campo">
+              <label class="texto-small muted" for="t-fecha">Fecha</label>
+              <input id="t-fecha" class="input" type="date" />
+            </div>
+          </div>
+          <div class="fila-2">
+            <div class="campo">
+              <label class="texto-small muted" for="t-total">Total</label>
+              <input id="t-total" class="input precio" type="number" min="1" step="1" inputmode="numeric" />
+            </div>
+            <div class="campo">
+              <label class="texto-small muted" for="t-categoria">Categoría</label>
+              <select id="t-categoria" class="input"></select>
+            </div>
+          </div>
+          <div class="campo">
+            <label class="texto-small muted" for="t-notas">Ítems detectados (opcional)</label>
+            <textarea id="t-notas" class="input" rows="3"></textarea>
+          </div>
+          <button class="btn btn-primario" id="guardar-ticket" type="button">Guardar gasto</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="vista-ajustes" class="vista oculto pila">
+      <div class="card pila">
+        <h2 class="texto-h2">Apariencia</h2>
+        <div class="campo">
+          <label class="texto-small muted" for="aj-nombre">Nombre de la app</label>
+          <input id="aj-nombre" class="input" type="text" maxlength="28" placeholder="Mis gastos" />
+        </div>
+        <div class="campo">
+          <span class="texto-small muted">Modo</span>
+          <div class="opciones" id="opciones-modo">
+            <button class="opcion" data-modo="claro" type="button">Claro</button>
+            <button class="opcion" data-modo="oscuro" type="button">Oscuro</button>
+            <button class="opcion" data-modo="sistema" type="button">Sistema</button>
+          </div>
+        </div>
+        <div class="campo">
+          <span class="texto-small muted">Paleta</span>
+          <div class="paletas" id="opciones-paleta"></div>
+        </div>
+        <div class="campo oculto" id="campo-acento">
+          <label class="texto-small muted" for="aj-acento">Color de acento</label>
+          <input id="aj-acento" class="input" type="color" />
+        </div>
+        <div class="campo">
+          <span class="texto-small muted">Ícono</span>
+          <div class="fila-icono">
+            <div class="marca-icono" id="vista-icono"></div>
+            <input id="aj-icono" class="oculto" type="file" accept="image/*" />
+            <label for="aj-icono" class="btn btn-secundario">Elegir imagen</label>
+            <button class="btn-texto" id="quitar-icono" type="button">Quitar</button>
+          </div>
+          <p class="texto-small muted">Se guarda reducido en tu celular.</p>
+        </div>
+      </div>
+
+      <div class="card pila">
+        <h2 class="texto-h2">Presupuesto y seguridad</h2>
+        <div class="campo">
+          <label class="texto-small muted" for="aj-presupuesto">Presupuesto mensual total (Gs.)</label>
+          <input id="aj-presupuesto" class="input precio" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" />
+        </div>
+        <div class="campo">
+          <span class="texto-small muted">Presupuesto por categoría (Gs. al mes)</span>
+          <div id="presupuestos-categoria" class="pila"></div>
+        </div>
+        <div class="campo">
+          <label class="texto-small muted" for="aj-clave">Contraseña (opcional)</label>
+          <input id="aj-clave" class="input" type="password" autocomplete="new-password" placeholder="Nueva contraseña" />
+          <p class="texto-small muted">Cifra tus datos en el celular. Si la olvidás, no hay forma de recuperarlos: habría que borrar la app y empezar de nuevo.</p>
+          <div class="fila-botones">
+            <button class="btn btn-secundario" id="activar-clave" type="button">Activar o cambiar</button>
+            <button class="btn-texto" id="desactivar-clave" type="button">Desactivar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card pila">
+        <h2 class="texto-h2">Tus datos</h2>
+        <p class="texto-small muted">Nada sale de este dispositivo. Exportá una copia antes de cambiar de celular.</p>
+        <div class="fila-botones">
+          <button class="btn btn-secundario" id="exportar-json" type="button">Exportar JSON</button>
+          <button class="btn btn-secundario" id="exportar-csv" type="button">Exportar CSV</button>
+          <button class="btn btn-secundario" id="importar-disparar" type="button">Importar JSON</button>
+          <input id="importar-archivo" class="oculto" type="file" accept="application/json" />
+        </div>
+        <button class="btn-texto texto-viejo" id="borrar-todo" type="button">Borrar todos los datos</button>
+      </div>
+    </section>
+
+    <nav class="barra-inferior" aria-label="Navegación principal">
+      <button class="nav-item activa" data-vista="inicio" type="button">Inicio</button>
+      <button class="nav-item" data-vista="agregar" type="button">Agregar</button>
+      <button class="nav-item" data-vista="ajustes" type="button">Ajustes</button>
+    </nav>
+  </main>
+
+  <div id="aviso" class="aviso oculto" role="status"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

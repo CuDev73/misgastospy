@@ -1,0 +1,50 @@
+/* uptodownpy — tokens base (espejo de tailwind.config.js).
+   Inter auto-hospedada: no Google Fonts remoto (ahorra hits y mejora privacidad). */
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/inter-var.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --fondo: #FAFAF8;
+  --superficie: #FFFFFF;
+  --texto: #1A1A1A;
+  --texto-secundario: #6B6B6B;
+  --borde: #E5E5E5;
+  --marca: #0F4C5C;
+  --barato: #1B7F4B;
+  --cuota: #B7791F;
+  --viejo: #A63A2E;
+  --sin-datos: #8A94A6;
+
+  --radio-tarjeta: 8px;
+  --radio-boton: 6px;
+  --sombra-sutil: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --altura-barra: 56px;
+}
+
+html {
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--texto);
+  background: var(--fondo);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  padding-bottom: calc(var(--altura-barra) + env(safe-area-inset-bottom, 0px));
+}
+
+/* Todo número de guaraníes alinea verticalmente. */
+.precio,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+input {
+  font: inherit;
+}
