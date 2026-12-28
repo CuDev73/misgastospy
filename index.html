@@ -26,6 +26,68 @@
     </div>
   </div>
 
+  <!-- Presentación / guía inicial para usuarios nuevos -->
+  <div id="onboarding" class="onboarding oculto" role="dialog" aria-modal="true" aria-labelledby="onb-titulo">
+    <div class="onboarding-caja">
+      <div class="onboarding-marca">
+        <div class="marca-mini" id="onb-icono"></div>
+      </div>
+      <div class="onboarding-pasos" aria-hidden="true">
+        <span class="onb-punto activo"></span>
+        <span class="onb-punto"></span>
+        <span class="onb-punto"></span>
+      </div>
+
+      <section class="onboarding-paso" data-onb-paso="0">
+        <h1 class="texto-h1" id="onb-titulo">Bienvenido a Mis gastos</h1>
+        <p class="texto-small">Una forma simple de ordenar tu plata en guaraníes, sin cuentas ni servidores. Todo queda guardado en este dispositivo.</p>
+        <ul class="onboarding-lista">
+          <li><strong>Anotá gastos e ingresos</strong><span class="texto-small">En segundos, con categorías que se sugieren solas.</span></li>
+          <li><strong>Sacale foto al ticket</strong><span class="texto-small">El lector OCR trabaja en tu celular y vos confirmás los datos.</span></li>
+          <li><strong>Mirá cuánto te queda</strong><span class="texto-small">Presupuesto, fijos del mes, metas de ahorro y disponible real.</span></li>
+        </ul>
+      </section>
+
+      <section class="onboarding-paso oculto" data-onb-paso="1">
+        <h2 class="texto-h1">Contanos un poco de vos</h2>
+        <p class="texto-small">Lo usamos para saludarte y sugerirte un presupuesto. Podés cambiarlo cuando quieras en Ajustes.</p>
+        <div class="campo">
+          <label class="texto-small" for="onb-nombre">¿Cómo te llamás?</label>
+          <input id="onb-nombre" class="input" type="text" maxlength="28" autocomplete="given-name" placeholder="Tu nombre" />
+        </div>
+        <div class="campo">
+          <label class="texto-small" for="onb-ingreso">Ingreso mensual (₲, opcional)</label>
+          <input id="onb-ingreso" class="input precio" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" />
+        </div>
+        <div class="campo">
+          <label class="texto-small" for="onb-presupuesto">Presupuesto mensual para gastos (₲, opcional)</label>
+          <input id="onb-presupuesto" class="input precio" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" />
+          <p class="texto-small" id="onb-presupuesto-ayuda">Si cargás tu ingreso, te proponemos destinar el 80 % a gastos.</p>
+        </div>
+      </section>
+
+      <section class="onboarding-paso oculto" data-onb-paso="2">
+        <h2 class="texto-h1">Cómo está organizada la app</h2>
+        <ul class="onboarding-lista">
+          <li><strong>Inicio</strong><span class="texto-small">Cuánto podés gastar este mes, lo gastado, lo ingresado y los últimos movimientos.</span></li>
+          <li><strong>Movimientos</strong><span class="texto-small">Cargá gastos e ingresos a mano o desde un ticket. Ahí vive la pestaña Resumen.</span></li>
+          <li><strong>Fijos</strong><span class="texto-small">Alquiler, servicios, suscripciones e ingresos que se repiten cada mes.</span></li>
+          <li><strong>Ahorros</strong><span class="texto-small">Metas para guardar plata; el modo reservado la separa del dinero disponible.</span></li>
+          <li><strong>Ajustes</strong><span class="texto-small">Tu perfil, presupuesto, categorías, apariencia, contraseña y copias de respaldo.</span></li>
+        </ul>
+        <p class="texto-small">Empezá por cargar un gasto o un ingreso. La app te va a ir guiando.</p>
+      </section>
+
+      <div class="onboarding-acciones">
+        <div class="fila-botones">
+          <button id="onb-atras" class="btn btn-secundario oculto" type="button">Atrás</button>
+          <button id="onb-siguiente" class="btn btn-primario" type="button">Empezar</button>
+        </div>
+        <button id="onb-omitir" class="btn btn-texto" type="button">Omitir guía</button>
+      </div>
+    </div>
+  </div>
+
   <aside class="riel" aria-label="Navegación lateral">
     <button class="item activa" data-vista="panel" type="button" title="Inicio" aria-label="Inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l-2 0l9 -9l9 9l-2 0"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7"/><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"/></svg></button>
     <button class="item" data-vista="movimientos" type="button" title="Movimientos" aria-label="Movimientos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l11 0"/><path d="M9 12l11 0"/><path d="M9 18l11 0"/><path d="M5 6l0 .01"/><path d="M5 12l0 .01"/><path d="M5 18l0 .01"/></svg></button>
@@ -47,8 +109,10 @@
       <button class="btn-icono" id="alternar-modo" type="button" aria-label="Cambiar entre modo claro y oscuro" title="Modo claro u oscuro"></button>
     </div>
 
+    <div id="banner-reservas" class="banner-alerta oculto" role="alert"></div>
+
     <!-- INICIO -->
-    <section id="vista-panel" class="vista pila-12">
+    <section id="vista-panel" class="vista">
       <div class="encabezado-vista">
         <div>
           <h1 id="saludo">Buenas tardes</h1>
@@ -63,15 +127,27 @@
       </section>
 
       <div class="fila-2">
-        <section class="card pila">
+        <section class="card card-kpi">
           <h2 class="texto-h2">Gastado</h2>
           <p class="monto-medio" id="kpi-gastado">₲ 0</p>
         </section>
-        <section class="card pila">
+        <section class="card card-kpi">
           <h2 class="texto-h2">Ingresado</h2>
           <p class="monto-medio" id="kpi-ingresos">₲ 0</p>
         </section>
       </div>
+
+      <section id="panel-guia" class="card pila oculto">
+        <h2 class="texto-h2">Primeros pasos</h2>
+        <ol class="guia-pasos">
+          <li>Cargá tu primer gasto o ingreso con el botón <strong>+</strong>.</li>
+          <li>Anotá tus gastos fijos (alquiler, servicios, suscripciones) en <strong>Fijos</strong>.</li>
+          <li>Definí tu presupuesto mensual y tus categorías en <strong>Ajustes</strong>.</li>
+        </ol>
+        <div class="fila-botones">
+          <button class="btn btn-primario" data-accion="nuevo" type="button">Cargar mi primer movimiento</button>
+        </div>
+      </section>
 
       <section class="card pila">
         <div class="card-titulo">
@@ -97,94 +173,94 @@
       </div>
 
       <div id="mov-lista" class="pila">
-      <div id="panel-alta" class="card pila oculto">
-        <div class="card-titulo">
-          <h2 class="texto-h2" id="titulo-alta">Nuevo movimiento</h2>
-          <button class="btn-texto" id="cerrar-alta" type="button">Cerrar</button>
-        </div>
-        <div class="tabs-vista" id="pestañas-alta">
-          <button class="tab-sup activa" data-tab="manual" type="button">Manual</button>
-          <button class="tab-sup" data-tab="ticket" type="button">Ticket</button>
-        </div>
+        <div id="panel-alta" class="card pila oculto">
+          <div class="card-titulo">
+            <h2 class="texto-h2" id="titulo-alta">Nuevo movimiento</h2>
+            <button class="btn-texto" id="cerrar-alta" type="button">Cerrar</button>
+          </div>
+          <div class="tabs-vista" id="pestañas-alta">
+            <button class="tab-sup activa" data-tab="manual" type="button">Manual</button>
+            <button class="tab-sup" data-tab="ticket" type="button">Ticket</button>
+          </div>
 
-        <div id="panel-manual" class="pila">
-          <div class="selector-tipo" id="selector-tipo" role="group" aria-label="Tipo de movimiento">
-            <button class="tipo-opcion egreso activa" data-tipo="gasto" type="button" aria-pressed="true">Egreso</button>
-            <button class="tipo-opcion ingreso" data-tipo="ingreso" type="button" aria-pressed="false">Ingreso</button>
-          </div>
-          <input id="m-tipo" type="hidden" value="gasto" />
-          <div class="fila-2">
-            <div class="campo">
-              <label class="texto-small" for="m-monto">Monto en guaraníes</label>
-              <input id="m-monto" class="input precio" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required />
+          <div id="panel-manual" class="pila">
+            <div class="selector-tipo" id="selector-tipo" role="group" aria-label="Tipo de movimiento">
+              <button class="tipo-opcion egreso activa" data-tipo="gasto" type="button" aria-pressed="true">Egreso</button>
+              <button class="tipo-opcion ingreso" data-tipo="ingreso" type="button" aria-pressed="false">Ingreso</button>
             </div>
-            <div class="campo">
-              <label class="texto-small" for="m-fecha">Fecha</label>
-              <input id="m-fecha" class="input" type="date" />
-            </div>
-          </div>
-          <div class="fila-2">
-            <div class="campo">
-              <label class="texto-small" for="m-comercio">Comercio o origen</label>
-              <input id="m-comercio" class="input" type="text" placeholder="Superseis, sueldo…" />
-            </div>
-            <div class="campo">
-              <label class="texto-small" for="m-categoria">Categoría</label>
-              <select id="m-categoria" class="input"></select>
-            </div>
-          </div>
-          <button class="btn btn-primario" id="guardar-manual" type="button">Guardar</button>
-        </div>
-
-        <div id="panel-ticket" class="pila oculto">
-          <p class="texto-small">Sacá una foto del ticket o elegila de la galería. La lectura se hace en tu celular, sin subirla a ningún servidor.</p>
-          <input id="ticket-archivo" class="oculto" type="file" accept="image/*" capture="environment" />
-          <label for="ticket-archivo" class="btn btn-primario bloque">Elegir o sacar foto</label>
-          <div class="pila">
-            <div class="fila-botones">
-              <button class="btn btn-secundario" id="leer-qr" type="button">Leer QR de una foto</button>
-              <button class="btn btn-secundario" id="qr-camara" type="button">Escanear QR en vivo</button>
-              <input id="qr-archivo" class="oculto" type="file" accept="image/*" />
-            </div>
-            <div id="qr-en-vivo" class="qr-en-vivo oculto">
-              <video id="qr-video" class="qr-video" playsinline muted></video>
-              <button class="btn btn-secundario" id="qr-detener" type="button">Detener cámara</button>
-            </div>
-            <p id="qr-crudo" class="texto-small qr-crudo oculto"></p>
-            <p id="ticket-cdc" class="texto-small oculto"></p>
-          </div>
-          <p id="ticket-estado" class="texto-small"></p>
-          <img id="ticket-vista" class="ticket-vista oculto" alt="Vista previa del ticket" />
-          <div id="revision-ticket" class="pila oculto">
-            <h2 class="texto-h2">Revisá los datos</h2>
-            <p id="ticket-coherencia" class="texto-small"></p>
+            <input id="m-tipo" type="hidden" value="gasto" />
             <div class="fila-2">
-              <div class="campo"><label class="texto-small" for="t-comercio">Comercio</label><input id="t-comercio" class="input" type="text" /></div>
-              <div class="campo"><label class="texto-small" for="t-fecha">Fecha</label><input id="t-fecha" class="input" type="date" /></div>
+              <div class="campo">
+                <label class="texto-small" for="m-monto">Monto en guaraníes</label>
+                <input id="m-monto" class="input precio" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required />
+              </div>
+              <div class="campo">
+                <label class="texto-small" for="m-fecha">Fecha</label>
+                <input id="m-fecha" class="input" type="date" />
+              </div>
             </div>
             <div class="fila-2">
-              <div class="campo"><label class="texto-small" for="t-total">Total</label><input id="t-total" class="input precio" type="number" min="1" step="1" inputmode="numeric" /></div>
-              <div class="campo"><label class="texto-small" for="t-categoria">Categoría</label><select id="t-categoria" class="input"></select></div>
+              <div class="campo">
+                <label class="texto-small" for="m-comercio">Comercio o origen</label>
+                <input id="m-comercio" class="input" type="text" placeholder="Superseis, sueldo…" />
+              </div>
+              <div class="campo">
+                <label class="texto-small" for="m-categoria">Categoría</label>
+                <select id="m-categoria" class="input"></select>
+              </div>
             </div>
-            <div class="campo"><label class="texto-small" for="t-notas">Ítems detectados (opcional)</label><textarea id="t-notas" class="input" rows="3"></textarea></div>
-            <button class="btn btn-primario" id="guardar-ticket" type="button">Guardar gasto</button>
+            <button class="btn btn-primario" id="guardar-manual" type="button">Guardar</button>
           </div>
-        </div>
-      </div>
 
-      <section class="card pila">
-        <div class="card-titulo">
-          <h2 class="texto-h2">Lista</h2>
-          <div class="segmentado" id="filtros-mov">
-            <button data-filtro="todos" class="activa" type="button">Todos</button>
-            <button data-filtro="gasto" type="button">Gastos</button>
-            <button data-filtro="ingreso" type="button">Ingresos</button>
-            <button data-filtro="ticket" type="button">Tickets OCR</button>
+          <div id="panel-ticket" class="pila oculto">
+            <p class="texto-small">Sacá una foto del ticket o elegila de la galería. La lectura se hace en tu celular, sin subirla a ningún servidor.</p>
+            <input id="ticket-archivo" class="oculto" type="file" accept="image/*" capture="environment" />
+            <label for="ticket-archivo" class="btn btn-primario bloque">Elegir o sacar foto</label>
+            <div class="pila">
+              <div class="fila-botones">
+                <button class="btn btn-secundario" id="leer-qr" type="button">Leer QR de una foto</button>
+                <button class="btn btn-secundario" id="qr-camara" type="button">Escanear QR en vivo</button>
+                <input id="qr-archivo" class="oculto" type="file" accept="image/*" />
+              </div>
+              <div id="qr-en-vivo" class="qr-en-vivo oculto">
+                <video id="qr-video" class="qr-video" playsinline muted></video>
+                <button class="btn btn-secundario" id="qr-detener" type="button">Detener cámara</button>
+              </div>
+              <p id="qr-crudo" class="texto-small qr-crudo oculto"></p>
+              <p id="ticket-cdc" class="texto-small oculto"></p>
+            </div>
+            <p id="ticket-estado" class="texto-small"></p>
+            <img id="ticket-vista" class="ticket-vista oculto" alt="Vista previa del ticket" />
+            <div id="revision-ticket" class="pila oculto">
+              <h2 class="texto-h2">Revisá los datos</h2>
+              <p id="ticket-coherencia" class="texto-small"></p>
+              <div class="fila-2">
+                <div class="campo"><label class="texto-small" for="t-comercio">Comercio</label><input id="t-comercio" class="input" type="text" /></div>
+                <div class="campo"><label class="texto-small" for="t-fecha">Fecha</label><input id="t-fecha" class="input" type="date" /></div>
+              </div>
+              <div class="fila-2">
+                <div class="campo"><label class="texto-small" for="t-total">Total</label><input id="t-total" class="input precio" type="number" min="1" step="1" inputmode="numeric" /></div>
+                <div class="campo"><label class="texto-small" for="t-categoria">Categoría</label><select id="t-categoria" class="input"></select></div>
+              </div>
+              <div class="campo"><label class="texto-small" for="t-notas">Ítems detectados (opcional)</label><textarea id="t-notas" class="input" rows="3"></textarea></div>
+              <button class="btn btn-primario" id="guardar-ticket" type="button">Guardar gasto</button>
+            </div>
           </div>
         </div>
-        <input id="buscar-mov" class="input" type="search" placeholder="Buscar comercio, categoría o nota…" />
-        <div class="tabla-scroll" id="tabla-movimientos"></div>
-      </section>
+
+        <section class="card pila">
+          <div class="card-titulo">
+            <h2 class="texto-h2">Lista</h2>
+            <div class="segmentado" id="filtros-mov">
+              <button data-filtro="todos" class="activa" type="button">Todos</button>
+              <button data-filtro="gasto" type="button">Gastos</button>
+              <button data-filtro="ingreso" type="button">Ingresos</button>
+              <button data-filtro="ticket" type="button">Tickets OCR</button>
+            </div>
+          </div>
+          <input id="buscar-mov" class="input" type="search" placeholder="Buscar comercio, categoría o nota…" />
+          <div id="tabla-movimientos"></div>
+        </section>
       </div>
 
       <div id="mov-resumen" class="pila-12 oculto">
@@ -206,8 +282,9 @@
         </section>
         <section class="card pila">
           <h2 class="texto-h2">Saldo proyectado del mes</h2>
-          <p class="texto-small">Disponible estimado según presupuesto, fijos y gastos variables.</p>
+          <p class="texto-small">Estimación con tu presupuesto, los fijos comprometidos y el ritmo de gasto variable de este mes.</p>
           <svg class="serie-area" id="serie-area" viewBox="0 0 300 96" preserveAspectRatio="none" aria-label="Saldo proyectado"></svg>
+          <p class="texto-small" id="proyeccion-resumen"></p>
         </section>
       </div>
     </section>
@@ -222,13 +299,13 @@
         </div>
       </div>
 
-      <div class="fila-2" style="margin-bottom:12px">
+      <div class="grid-fijos-top">
         <section class="card pila">
           <h2 class="texto-h2">Compromiso mensual</h2>
           <p class="monto-grande" id="fijos-compromiso">₲ 0</p>
-          <p class="texto-small" id="fijos-detalle">0 activos · 0% de los ingresos</p>
+          <p class="texto-small" id="fijos-detalle">0 activos · 0% de tus ingresos</p>
         </section>
-        <section class="card pila">
+        <section class="card card-calendario pila">
           <div class="card-titulo"><h2 class="texto-h2">Calendario del mes</h2><span class="texto-small" id="calendario-mes"></span></div>
           <div class="calendario" id="calendario"></div>
           <div class="fila-botones">
@@ -253,7 +330,11 @@
           <div class="campo"><label class="texto-small" for="f-frecuencia">Frecuencia</label>
             <select id="f-frecuencia" class="input"><option value="mensual">Mensual</option><option value="semanal">Semanal</option><option value="quincenal">Quincenal</option><option value="bimestral">Bimestral</option><option value="trimestral">Trimestral</option><option value="semestral">Semestral</option><option value="anual">Anual</option><option value="cada_x_dias">Cada X días</option></select>
           </div>
-          <div class="campo"><label class="texto-small" for="f-dia">Día de pago (1–31, -1 = último)</label><input id="f-dia" class="input" type="number" min="-1" max="31" value="5" /></div>
+          <div class="campo"><label class="texto-small" for="f-dia" id="f-dia-label">Día de pago (1–31, -1 = último)</label><input id="f-dia" class="input" type="number" min="-1" max="31" value="5" /></div>
+        </div>
+        <div class="campo oculto" id="campo-cada-dias">
+          <label class="texto-small" for="f-cada-dias">Cada cuántos días se repite</label>
+          <input id="f-cada-dias" class="input" type="number" min="1" max="365" step="1" inputmode="numeric" value="30" />
         </div>
         <div class="fila-2">
           <div class="campo"><label class="texto-small" for="f-comercio">Comercio</label><input id="f-comercio" class="input" type="text" /></div>
@@ -274,34 +355,34 @@
     </section>
 
     <!-- AHORROS -->
-    <section id="vista-ahorros" class="vista oculto pila">
+    <section id="vista-ahorros" class="vista oculto">
       <div class="encabezado-vista">
         <div><h1>Ahorros</h1><p class="texto-small">Metas separadas del gasto diario. El modo reservado descuenta del disponible real.</p></div>
         <div class="acciones"><button class="btn btn-primario" id="nueva-meta" type="button">+ Nueva meta</button></div>
       </div>
 
-      <div class="fila-2">
-        <section class="card pila">
-          <h2 class="texto-h2">Total en seguimiento</h2>
-          <p class="monto-medio" id="ahorro-total-seguimiento">₲ 0</p>
-        </section>
-        <section class="card pila">
-          <h2 class="texto-h2">Total reservado</h2>
-          <p class="monto-medio" id="ahorro-total-reservado">₲ 0</p>
-        </section>
-      </div>
-      <div class="fila-2">
-        <section class="card pila">
-          <h2 class="texto-h2">Disponible real</h2>
-          <p class="monto-medio" id="ahorro-disponible-real">₲ 0</p>
-          <p class="texto-small" id="ahorro-disponible-detalle">Disponible del mes − reservado</p>
-        </section>
-        <section class="card pila">
-          <h2 class="texto-h2">Metas activas</h2>
-          <p class="monto-medio" id="ahorro-metas-activas">0</p>
-        </section>
-      </div>
-      <p id="ahorro-alerta" class="texto-small texto-viejo oculto"></p>
+      <section class="card pila resumen-ahorro" id="ahorro-resumen">
+        <div class="grid-kpis-ahorro">
+          <div class="kpi-ahorro">
+            <span class="kpi-label">En seguimiento</span>
+            <span class="monto-medio" id="ahorro-total-seguimiento">₲ 0</span>
+          </div>
+          <div class="kpi-ahorro">
+            <span class="kpi-label">Total reservado</span>
+            <span class="monto-medio" id="ahorro-total-reservado">₲ 0</span>
+          </div>
+          <div class="kpi-ahorro">
+            <span class="kpi-label">Disponible real</span>
+            <span class="monto-medio" id="ahorro-disponible-real">₲ 0</span>
+          </div>
+          <div class="kpi-ahorro">
+            <span class="kpi-label">Metas activas</span>
+            <span class="monto-medio" id="ahorro-metas-activas">0</span>
+          </div>
+        </div>
+        <p class="texto-small" id="ahorro-disponible-detalle">Disponible del mes − reservado</p>
+        <p id="ahorro-alerta" class="texto-small texto-viejo oculto"></p>
+      </section>
 
       <div id="panel-meta" class="card pila oculto">
         <div class="card-titulo"><h2 class="texto-h2" id="titulo-meta">Nueva meta</h2><button class="btn-texto" id="cerrar-meta" type="button">Cerrar</button></div>
@@ -354,7 +435,7 @@
           <button class="btn btn-secundario" id="meta-retirar" type="button">Retirar</button>
         </div>
 
-        <div class="fila-botones">
+        <div class="fila-botones seccion-sub">
           <button class="btn btn-secundario" id="meta-editar" type="button">Editar</button>
           <button class="btn btn-secundario" id="meta-pausar" type="button">Pausar</button>
           <button class="btn btn-secundario" id="meta-completar" type="button">Marcar como completada</button>
@@ -362,7 +443,7 @@
           <button class="btn-texto" id="meta-archivar" type="button">Archivar</button>
         </div>
 
-        <div id="meta-transferir-normal" class="pila oculto">
+        <div id="meta-transferir-normal" class="pila seccion-sub oculto">
           <h3 class="texto-h2">Transferir a otra meta reservada</h3>
           <p class="texto-small">Mueve dinero entre metas reservadas activas. No cambia el total reservado ni el disponible.</p>
           <div class="fila-2">
@@ -372,7 +453,7 @@
           <button class="btn btn-secundario" id="meta-transferir-normal-btn" type="button">Transferir</button>
         </div>
 
-        <div id="meta-resolver" class="pila oculto">
+        <div id="meta-resolver" class="pila seccion-sub oculto">
           <h3 class="texto-h2">Resolver saldo reservado para archivar</h3>
           <p class="texto-small" id="meta-resolver-info"></p>
           <div class="fila-botones">
@@ -384,13 +465,73 @@
           </div>
         </div>
 
-        <h3 class="texto-h2">Historial</h3>
-        <div id="meta-historial"></div>
+        <div class="seccion-sub">
+          <h3 class="texto-h2">Historial</h3>
+          <div id="meta-historial"></div>
+        </div>
       </div>
     </section>
 
     <!-- AJUSTES -->
-    <section id="vista-ajustes" class="vista oculto pila">
+    <section id="vista-ajustes" class="vista oculto">
+      <div class="encabezado-vista">
+        <div><h1>Ajustes</h1><p class="texto-small">Tu perfil, presupuesto, categorías, apariencia y datos.</p></div>
+      </div>
+
+      <div class="card pila">
+        <h2 class="texto-h2">Tu perfil</h2>
+        <p class="texto-small">Así te saludamos y calculamos tu presupuesto sugerido.</p>
+        <div class="fila-2">
+          <div class="campo">
+            <label class="texto-small" for="aj-usuario">¿Cómo te llamás?</label>
+            <input id="aj-usuario" class="input" type="text" maxlength="28" placeholder="Tu nombre" />
+          </div>
+          <div class="campo">
+            <label class="texto-small" for="aj-ingreso">Ingreso mensual (₲)</label>
+            <input id="aj-ingreso" class="input precio" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" />
+          </div>
+        </div>
+        <div class="fila-botones">
+          <button class="btn btn-secundario" id="btn-guia-inicial" type="button">Ver guía inicial</button>
+        </div>
+      </div>
+
+      <div class="card pila">
+        <h2 class="texto-h2">Presupuesto</h2>
+        <div class="campo">
+          <label class="texto-small" for="aj-presupuesto">Presupuesto mensual total (₲)</label>
+          <input id="aj-presupuesto" class="input precio" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" />
+          <p class="texto-small">Es el techo que querés gastar por mes. Si lo dejás en 0, se usa tu ingreso registrado.</p>
+        </div>
+        <div class="campo">
+          <span class="texto-small">Presupuesto por categoría (₲ al mes)</span>
+          <div id="presupuestos-categoria" class="presupuestos-grid"></div>
+        </div>
+      </div>
+
+      <div class="card pila">
+        <h2 class="texto-h2">Categorías</h2>
+        <p class="texto-small">Agrupadas en gastos e ingresos. Podés cambiar el nombre, el icono y el color, activarlas o desactivarlas. Una categoría desactivada sigue en el historial pero no aparece en nuevos registros.</p>
+        <div id="lista-categorias" class="lista-categorias-wrap"></div>
+        <div class="seccion-sub">
+          <h3 class="texto-h3">Agregar categoría</h3>
+          <div class="fila-2">
+            <div class="campo">
+              <label class="texto-small" for="cat-nuevo-nombre">Nombre</label>
+              <input id="cat-nuevo-nombre" class="input" type="text" />
+            </div>
+            <div class="campo">
+              <label class="texto-small" for="cat-nuevo-tipo">Tipo</label>
+              <select id="cat-nuevo-tipo" class="input">
+                <option value="gasto">Gasto</option>
+                <option value="ingreso">Ingreso</option>
+              </select>
+            </div>
+          </div>
+          <button class="btn btn-primario" id="cat-nueva" type="button">Crear categoría</button>
+        </div>
+      </div>
+
       <div class="card pila">
         <h2 class="texto-h2">Apariencia</h2>
         <div class="campo">
@@ -426,35 +567,7 @@
       </div>
 
       <div class="card pila">
-        <h2 class="texto-h2">Categorías</h2>
-        <p class="texto-small">Gastos e ingresos. Creá, renombrá, cambiá icono y color, activá o desactivá. Una categoría desactivada sigue en el historial pero no aparece en nuevos registros.</p>
-        <div id="lista-categorias"></div>
-        <div class="fila-2">
-          <div class="campo">
-            <label class="texto-small" for="cat-nuevo-nombre">Nuevo nombre</label>
-            <input id="cat-nuevo-nombre" class="input" type="text" />
-          </div>
-          <div class="campo">
-            <label class="texto-small" for="cat-nuevo-tipo">Tipo</label>
-            <select id="cat-nuevo-tipo" class="input">
-              <option value="gasto">Gasto</option>
-              <option value="ingreso">Ingreso</option>
-            </select>
-          </div>
-        </div>
-        <button class="btn btn-primario" id="cat-nueva" type="button">Crear categoría</button>
-      </div>
-
-      <div class="card pila">
-        <h2 class="texto-h2">Presupuesto y seguridad</h2>
-        <div class="campo">
-          <label class="texto-small" for="aj-presupuesto">Presupuesto mensual total (₲)</label>
-          <input id="aj-presupuesto" class="input precio" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" />
-        </div>
-        <div class="campo">
-          <span class="texto-small">Presupuesto por categoría (₲ al mes)</span>
-          <div id="presupuestos-categoria" class="pila"></div>
-        </div>
+        <h2 class="texto-h2">Contraseña y respaldo</h2>
         <div class="campo">
           <label class="texto-small" for="aj-clave">Contraseña (opcional)</label>
           <input id="aj-clave" class="input" type="password" autocomplete="new-password" placeholder="Nueva contraseña" />
@@ -464,42 +577,43 @@
             <button class="btn-texto" id="desactivar-clave" type="button">Desactivar</button>
           </div>
         </div>
-      </div>
-
-      <div class="card pila">
-        <h2 class="texto-h2">Tus datos</h2>
-        <p class="texto-small">Nada sale de este dispositivo. Exportá una copia antes de cambiar de celular.</p>
-        <div class="fila-botones">
-          <button class="btn btn-secundario" id="exportar-json" type="button">Exportar JSON</button>
-          <button class="btn btn-secundario" id="exportar-csv" type="button">Exportar CSV</button>
-          <button class="btn btn-secundario" id="importar-disparar" type="button">Importar JSON</button>
-          <input id="importar-archivo" class="oculto" type="file" accept="application/json" />
+        <div class="seccion-sub">
+          <h4 class="texto-h3">Tus datos</h4>
+          <p class="texto-small">Nada sale de este dispositivo. Exportá una copia antes de cambiar de celular.</p>
+          <div class="fila-botones">
+            <button class="btn btn-secundario" id="exportar-json" type="button">Exportar JSON</button>
+            <button class="btn btn-secundario" id="exportar-csv" type="button">Exportar CSV</button>
+            <button class="btn btn-secundario" id="importar-disparar" type="button">Importar JSON</button>
+            <input id="importar-archivo" class="oculto" type="file" accept="application/json" />
+          </div>
+          <button class="btn-texto texto-viejo" id="borrar-todo" type="button">Borrar todos los datos</button>
         </div>
-        <button class="btn-texto texto-viejo" id="borrar-todo" type="button">Borrar todos los datos</button>
       </div>
 
       <div class="card pila">
         <h2 class="texto-h2">Ayuda y soporte</h2>
         <p class="texto-small">Guía rápida para instalar la app y usarla sin conexión.</p>
-        <div class="campo">
-          <span class="texto-small">Instalar en Android</span>
-          <p class="texto-small">Abrí la app en Chrome, tocá el menú (⋮) y seleccioná «Agregar a pantalla de inicio».</p>
-        </div>
-        <div class="campo">
-          <span class="texto-small">Instalar en iPhone</span>
-          <p class="texto-small">En Safari, tocá el botón de compartir y seleccioná «Agregar a Pantalla deInicio».</p>
-        </div>
-        <div class="campo">
-          <span class="texto-small">Instalar en computadora</span>
-          <p class="texto-small">Abrí la URL en cualquier navegador; si el navegador soporta PWA, verás el ícono de instalación en la barra de direcciones.</p>
-        </div>
-        <div class="campo">
-          <span class="texto-small">Funcionamiento offline</span>
-          <p class="texto-small">Después de la primera carga (descarga del motor OCR), la app funciona sin internet. Tus datos quedan en el IndexedDB de tu dispositivo.</p>
-        </div>
-        <div class="campo">
-          <span class="texto-small">Privacidad</span>
-          <p class="texto-small">Ninguna foto se sube a ningún servidor; todos los datos se guardan en tu celular.</p>
+        <div class="ayuda-lista">
+          <div class="ayuda-item">
+            <strong>Instalar en Android</strong>
+            <p class="texto-small">Abrí la app en Chrome, tocá el menú (⋮) y seleccioná «Agregar a pantalla de inicio».</p>
+          </div>
+          <div class="ayuda-item">
+            <strong>Instalar en iPhone</strong>
+            <p class="texto-small">En Safari, tocá el botón de compartir y seleccioná «Agregar a pantalla de inicio».</p>
+          </div>
+          <div class="ayuda-item">
+            <strong>Instalar en computadora</strong>
+            <p class="texto-small">Abrí la URL en cualquier navegador; si el navegador soporta PWA, verás el ícono de instalación en la barra de direcciones.</p>
+          </div>
+          <div class="ayuda-item">
+            <strong>Funcionamiento offline</strong>
+            <p class="texto-small">Después de la primera carga (descarga del motor OCR), la app funciona sin internet. Tus datos quedan en el IndexedDB de tu dispositivo.</p>
+          </div>
+          <div class="ayuda-item">
+            <strong>Privacidad</strong>
+            <p class="texto-small">Ninguna foto se sube a ningún servidor; todos los datos se guardan en tu celular.</p>
+          </div>
         </div>
       </div>
     </section>

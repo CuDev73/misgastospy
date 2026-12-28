@@ -7,7 +7,9 @@ import { sincronizarAjustes } from './vistas/ajustes.js';
 import { renderAhorros } from './vistas/ahorros.js';
 
 export function mostrarVista(vista) {
+  const cambio = app.vistaActual !== vista;
   app.vistaActual = vista;
+  if (cambio && typeof window !== 'undefined') window.scrollTo(0, 0);
   if (vista !== 'movimientos') detenerEscanerQR();
   ['panel', 'movimientos', 'fijos', 'ahorros', 'ajustes'].forEach((v) => $(`vista-${v}`).classList.toggle('oculto', v !== vista));
   document.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('activa', b.dataset.vista === vista));

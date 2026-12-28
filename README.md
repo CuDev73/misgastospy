@@ -1,104 +1,158 @@
-# PWA de finanzas personales (MVP)
+# MisGastosPy
 
-App web progresiva (PWA) que funciona **sin cuentas**. Registrá gastos e ingresos en guaraníes, escaneá tickets con OCR local, leé el QR del KuDE, revisá los datos antes de guardar y seguí tu presupuesto mensual. Funciona offline después de la primera carga.
+PWA de finanzas personales para Paraguay, **sin cuentas ni servidores**. Registra gastos e ingresos en guaraníes (₲), lee tickets con OCR local y QR de KuDE, organiza gastos fijos y metas de ahorro, y calcula cuánto podés gastar sin tocar el dinero reservado. Funciona offline después de la primera carga.
 
-## Usar / Instalar
+## Usar / instalar
 
-- **Usar en el navegador (PWA):** abrí la app publicada en GitHub Pages (si está habilitado): `https://cudev73.github.io/misgastospy/`. Desde ahí podés instalarla con “Agregar a pantalla de inicio” / “Instalar app”.
-- **Descargar:** bajá el ZIP desde [Code → Download ZIP](https://github.com/CuDev73/misgastospy/archive/refs/heads/master.zip) o desde [Releases](https://github.com/CuDev73/misgastospy/releases) (cuando haya una versión publicada).
-- **Ejecutar localmente:** ver abajo.
-
-## Cómo probarla
+- **En el navegador (PWA):** `https://cudev73.github.io/misgastospy/` si GitHub Pages está habilitado. Desde ahí se puede instalar con «Agregar a pantalla de inicio» / «Instalar app».
+- **Código:** [github.com/CuDev73/misgastospy](https://github.com/CuDev73/misgastospy) (Code → Download ZIP o Releases).
+- **Localmente:**
 
 ```bash
 python3 -m http.server 8080
+# abrir http://localhost:8080 (en el celular, http://IP-DE-TU-PC:8080 en la misma Wi-Fi)
 ```
 
-Abrí `http://localhost:8080` (en el celular, `http://IP-DE-TU-PC:8080` en la misma Wi-Fi). Para la guía de instalación por dispositivo (Android, iPhone, computadora), andá a **Ajustes → Ayuda y soporte**.
+> La PWA, el Service Worker y WebCrypto necesitan `localhost` o **HTTPS**. En un hosting estático con SSL (GitHub Pages, Netlify, Vercel, Cloudflare Pages) funciona igual, sin backend.
 
-> La PWA y WebCrypto necesitan `localhost` o **HTTPS** para funcionar. Si la subís a un hosting gratuito con SSL (InfinityFree, Netlify, Vercel, Cloudflare Pages), funciona igual sin backend.
+## Primeros pasos (onboarding)
 
-## Estructura
+La primera vez se muestra una presentación de 3 pasos:
 
-Módulos ES nativos, **sin build ni dependencias npm**:
+1. **Bienvenida:** qué hace la app y qué se puede cargar (gastos, ingresos, tickets).
+2. **Perfil:** cómo te llamás, ingreso mensual (opcional) y presupuesto mensual para gastos. La app sugiere destinar el **80 % del ingreso** a gastos y permite cambiarlo.
+3. **Guía:** cómo está organizada la app (Inicio, Movimientos, Fijos, Ahorros, Ajustes).
+
+Se puede **omitir** la guía; en ambos casos queda guardado que ya se vio. El nombre se usa para el saludo de Inicio y el presupuesto sugerido. La guía se puede volver a abrir desde **Ajustes → Tu perfil → Ver guía inicial**. Los usuarios que ya tenían datos de versiones anteriores no ven el onboarding automáticamente.
+
+## Qué incluye
+
+### Inicio y Movimientos
+
+- **Inicio** muestra el saludo, el disponible del mes, lo gastado, lo ingresado y los últimos 5 movimientos. Si todavía no hay datos aparece la tarjeta «Primeros pasos».
+- **Movimientos** tiene la lista filtrable (todos, gastos, ingresos, tickets OCR), búsqueda por comercio/categoría/nota y la pestaña **Resumen** con comparación contra el mes anterior, gráfico de ritmo (semanal/mensual) y proyección de saldo explicada con los gastos variables del mes.
+- **Alta manual** de gastos e ingresos: selector grande Egreso (rojo, por defecto) / Ingreso (verde), monto, fecha (viene con hoy), categoría sugerida por reglas y comercio. La categoría se puede cambiar a mano.
+- **Categorías sugeridas** por reglas locales (supermercados, transporte, salud, servicios, suscripciones, etc.). Las categorías de gasto e ingreso son independientes.
+- **Ticket con OCR local:** foto o galería → preprocesado en el dispositivo (gris, contraste, binarizado adaptativo Sauvola, ampliación a 1600–2400 px respetando EXIF) → Tesseract.js con `psm 6` y `preserve_interword_spaces=1` → extracción de comercio, fecha, ítems (incluye `cant x precio`, descuentos e ítems en dos líneas) y total a pagar. **IVA incluido:** como en Paraguay el IVA ya está en el precio, la coherencia compara `suma de ítems` contra el total; si no coincide se marca «Revisar suma» y se pide confirmación humana antes de guardar.
+- **QR de KuDE (opcional):** lee el CDC de 44 dígitos, fecha de emisión, RUC emisor/receptor, total e IVA desde la URL del QR con `BarcodeDetector` si existe o `jsQR` local si no. Escaneo desde foto o cámara en vivo. Si hay KuDE, su fecha y total tienen prioridad sobre el OCR y se contrasta la suma de ítems contra el total del QR.
+
+### Fijos y recurrentes
+
+- Fijos, variables, suscripciones e ingresos recurrentes con frecuencia semanal, quincenal, mensual, bimestral, trimestral, semestral, anual o **cada X días**.
+- Agenda agrupada en **Vencidos**, **Esta semana**, **Más adelante**, **Pagados** y **Pausados**, con «Venció hace N días», edición, pausa/reactivación, borrado y confirmación de pago.
+- Los fijos con **auto-post** se registran solos al abrir la app de forma idempotente (una vez por vencimiento, sin duplicar al recargar).
+- **Calendario del mes** en pantallas de 720 px o más.
+- El comprometido mensual no se descuenta dos veces: si el fijo ya se pagó se usa el monto real; si no, la estimación mensual.
+
+### Ahorros
+
+- Metas en modo **Seguimiento** (solo progreso) o **Reservado** (su saldo se descuenta del disponible real).
+- Aportes, retiros, transferencias entre metas reservadas, conversión de modo, pausa, completar, reabrir, archivar y liberar/transferir saldo antes de archivar una meta reservada.
+- Protección de reservas: no se puede guardar un gasto, confirmar un pago, activar un fijo ni bajar el presupuesto si eso dejaría reservas sin cubrir. Se muestra un aviso persistente aparte de los avisos temporales.
+- Historial de operaciones y conversiones por meta.
+
+### Presupuesto y categorías
+
+- **Presupuesto mensual total** y por categoría. Si el total queda en 0, se usa el ingreso mensual configurado o los ingresos registrados en el mes.
+- **Categorías personalizables** agrupadas en Gastos e Ingresos: crear, renombrar (actualiza movimientos, fijos y presupuesto por categoría), cambiar icono y color, activar/desactivar y borrar solo si no están en uso. Los nombres duplicados se rechazan sin distinguir mayúsculas.
+- **Ajustes** reúne perfil (nombre, ingreso), presupuesto, categorías, apariencia, contraseña y respaldo, y la guía de instalación/ayuda.
+
+### Apariencia y datos
+
+- Estética plana con bordes de 1 px, sin sombras ni degradados, fuente Inter auto-hospedada (400/500), radios de 6 px en controles y 14 px en tarjetas, montos con `tabular-nums` y formato `₲` con `Intl.NumberFormat('es-PY')`.
+- Modo claro, oscuro o según el sistema; 4 paletas (Quixotic, Petróleo, Grafito, Vino) o color propio; nombre e ícono de la app personalizables.
+- En móvil usa barra inferior de 6 lugares (Inicio, Movimientos, «+» central, Fijos, Ahorros, Ajustes); desde 900 px usa un riel lateral.
+- **Exportar JSON y CSV** (`;` + BOM UTF-8 para Excel en español) e **importar JSON validado**: verifica movimientos, fijos y ahorros, ignora registros inválidos contándolos en el mensaje, no duplica IDs existentes y fusiona categorías sin pisar las actuales.
+- **Contraseña opcional:** cifra los datos en IndexedDB con AES-GCM y clave derivada por PBKDF2 (150 000 iteraciones, salt en metadatos). Desactivarla exige la contraseña actual y confirmación. Si se olvida, no hay recuperación.
+
+## Privacidad y seguridad
+
+- Todos los datos y las fotos se procesan en el dispositivo. **No hay servidor, login ni subida de imágenes.**
+- Los datos viven en **IndexedDB**. Borrar los datos del navegador o cambiar de dispositivo los elimina si no se exportó una copia.
+- La única descarga externa es el motor OCR de Tesseract.js (`cdn.jsdelivr.net`) con sus datos de idioma, la primera vez que se usa un ticket; luego queda en caché del Service Worker para funcionar sin conexión. El lector QR (`vendor/jsqr.min.js`) y la fuente Inter viajan con la app.
+- Si falla la lectura inicial de IndexedDB, la app muestra un error y **bloquea cualquier guardado o borrado** para no sobrescribir datos que no pudo leer.
+
+## Estructura del proyecto
+
+Módulos ES nativos, **sin build, sin bundler y sin dependencias npm**:
 
 ```
-├── index.html               # único HTML, 4 vistas + barra inferior de 5 lugares + guía Ayuda en Ajustes
+.
+├── index.html                 # único HTML: onboarding, 5 vistas, modales y barra inferior + riel
 ├── manifest.webmanifest
-├── sw.js                    # Service Worker (cachea todo el shell)
-├── reglas.md                # reglas y lecciones aprendidas
+├── sw.js                      # Service Worker: shell cacheado (subir CACHE al cambiar archivos)
+├── reglas.md                  # reglas y lecciones aprendidas
 ├── css/
-│   ├── tokens.css           # @font-face + variables claro/oscuro
-│   └── styles.css           # componentes (plano, bordes 1px, radios 6/14px)
+│   ├── tokens.css             # @font-face, variables y paletas claro/oscuro
+│   └── styles.css             # componentes, layout móvil/escritorio y estilos de vistas
 ├── js/
-│   ├── main.js              # arranque
-│   ├── estado.js            # estado en memoria + guardar/cargar/desbloquear
-│   ├── db.js                # IndexedDB
-│   ├── cifrado.js           # PBKDF2 + AES-GCM
-│   ├── calculos.js          # dominio puro: categorías, fijos, comprometido, duplicados
-│   ├── ui.js                # helpers DOM, formato ₲, tabla, descargas
-│   ├── apariencia.js        # tema, paletas e ícono
-│   ├── navegacion.js        # cambio de vistas
-│   ├── eventos.js           # listeners de formularios y botones
-│   ├── ocr.js               # Tesseract.js + preprocesado + parser
-│   ├── qr.js                # jsQR/BarcodeDetector + parser URL KuDE
+│   ├── main.js                # arranque, auto-post, onboarding y error de lectura
+│   ├── estado.js              # estado en memoria, guardar/cargar/desbloquear y bloqueo de escritura
+│   ├── db.js                  # IndexedDB (store único 'estado')
+│   ├── cifrado.js             # PBKDF2 + AES-GCM
+│   ├── calculos.js            # dominio puro: categorías, fijos, presupuesto, ahorros, validación de import
+│   ├── ui.js                  # helpers DOM, formato ₲, tablas y avisos
+│   ├── apariencia.js          # tema, paletas e ícono
+│   ├── navegacion.js          # cambio de vistas
+│   ├── eventos.js             # listeners de toda la app (formularios, admin, respaldo, cifrado)
+│   ├── ocr.js                 # preprocesado + Tesseract.js + parser de tickets paraguayos
+│   ├── qr.js                  # BarcodeDetector/jsQR + parser de URL KuDE
 │   └── vistas/
-│       ├── panel.js         # Inicio: disponible, gastado, ingresado y últimos 5
-│       ├── resumen.js       # pestaña Resumen: comparación, ritmo y saldo proyectado
-│       ├── movimientos.js   # lista, alta manual y ticket/QR
-│       ├── fijos.js         # recurrentes y calendario
-│       └── ajustes.js       # apariencia, datos, presupuesto
+│       ├── onboarding.js      # presentación inicial, sugerencia de presupuesto y omitir
+│       ├── panel.js           # Inicio
+│       ├── resumen.js         # comparación, ritmo y saldo proyectado
+│       ├── movimientos.js     # lista, alta manual y ticket/QR
+│       ├── fijos.js           # agenda de recurrentes y calendario
+│       ├── ahorros.js         # KPIs, metas, detalle e historial
+│       └── ajustes.js         # perfil, presupuesto, categorías, apariencia, respaldo y ayuda
 ├── assets/
-│   ├── icon.svg
-│   └── fonts/Inter-Variable.woff2   # Inter auto-hospedada (400/500)
+│   ├── icon.svg, icon-192.png, icon-512.png, apple-touch-icon.png
+│   └── fonts/Inter-Variable.woff2
 ├── vendor/
-│   └── jsqr.min.js          # lector QR local (respaldo de BarcodeDetector)
-├── tests/
-│   ├── validacion.test.mjs   # tests unitarios (node:test)
-│   ├── qr.test.mjs          # Tests de QR
-│   ├── estructura.test.mjs  # Tests de estructura
-│   ├── categorias.test.mjs  # Tests de categorías personalizables
-│   ├── smoke_ocr.py         # Tests de OCR (Python/Playwright)
-│   └── smoke_qr.py          # Tests de QR (Python/Playwright)
+│   └── jsqr.min.js            # lector QR local
+└── tests/
+    ├── validacion.test.mjs    # fechas/montos, parser OCR y validación de import
+    ├── categorias.test.mjs    # categorías, renombre y fusión
+    ├── ahorros.test.mjs       # metas, reservas, presupuesto efectivo y fusión de ahorros
+    ├── ocr.test.mjs           # parser OCR realista de tickets
+    ├── qr.test.mjs            # parser KuDE y QR
+    ├── estructura.test.mjs    # SHELL de sw.js, imports y archivos
+    ├── smoke_ocr.py           # Playwright: preprocesado y parser OCR
+    ├── smoke_qr.py            # Playwright: QR desde foto, cámara simulada y offline
+    └── smoke_v2.py            # Playwright: flujo completo de la PWA + estética + offline
 ```
 
-## Qué hace
+## Cómo se calcula el dinero
 
-- **Navegación inferior fija** de 5 lugares (Inicio, Movimientos, «+» central, Fijos, Ajustes): el botón central (verde suave) abre el alta de egreso o ingreso; **Inicio** muestra solo disponible del mes, gastado, ingresado y últimos 5 movimientos; el gráfico, el saldo proyectado y la comparación con el mes anterior viven en la pestaña **Resumen** dentro de Movimientos.
-- **Alta manual** de gastos e ingresos con selector grande Egreso/Ingreso: monto, fecha, categoría (sugerida por reglas) y comercio.
-- **Ticket**: foto o galería → preprocesado local (gris, contraste, Otsu, ancho mínimo 1600 px) → **Tesseract.js en el dispositivo** (PSM 6) → extracción de comercio, fecha, ítems y total → **validación aritmética** (`suma de ítems + IVA` vs `total`) → **pantalla editable** antes de guardar. Nunca se guarda un monto sin confirmación.
-- **QR del KuDE (opcional)**: lee el CDC de 44 dígitos, fecha de emisión, RUC receptor/emisor, total e IVA desde la URL del QR (con `BarcodeDetector` si existe o `jsQR` local si no), escaneo en vivo o desde foto, y muestra el texto crudo. Si hay KuDE, su fecha y total tienen prioridad sobre el OCR y se contrasta la suma de los ítems contra el total del QR.
-- **Fijos y recurrentes**: alquiler, servicios, suscripciones e ingresos recurrentes; auto-post idempotente, pago confirmado, pausa/edición y cálculo de «Podés gastar hoy» sin doble descuento.
-- **Presupuesto mensual** total y por categoría.
-- **Personalización**: modo claro/oscuro/sistema, 4 paletas + color propio, ícono propio, nombre de la app y **contraseña opcional** (cifra los datos con AES-GCM / PBKDF2 en el propio celular, salt en metadatos).
-- **Exportar/importar** JSON y CSV (`;` + BOM UTF-8 para Excel en español).
-- **Estética plana con bordes**: sin sombras ni degradados, Inter 400/500, escala de espaciado 4/8/12/16/24, radios 6 px (controles) y 14 px (tarjetas) (con valores menores en controles auxiliares), colores semánticos verde/rojo/ámbar en claro y oscuro.
-- **Categorías personalizables**: en Ajustes podés crear categorías de gastos e ingresos, editar nombre, icono y color, activar/desactivar (una categoría desactivada sigue en el historial pero no aparece en nuevos registros) y borrar solo si no se usan. Las iniciales (Alimentos, Limpieza, Transporte, Salud, Hogar, Tecnología, Educación, Suscripciones y Sueldo, Venta, Otro ingreso) son sugerencias.
-- **Ayuda y soporte**: en Ajustes, guía de instalación para Android, iPhone y computadora, y notas sobre el funcionamiento offline y la privacidad.
+- **Disponible del mes** = presupuesto efectivo − compromiso de fijos del mes − gastos variables del mes (sin `recurrenteId`).
+- **Compromiso de fijos** = por cada fijo activo de gasto, el monto real pagado si ya hay pago en el mes; si no, su estimación mensual. En frecuencias con varios pagos por mes se toma el mayor entre lo pagado y la estimación.
+- **Disponible real** = disponible del mes − total reservado en metas de ahorro en modo reservado.
+- **Exceso de reserva** = lo que falta para cubrir las reservas; si es mayor a cero se muestra una alerta y se bloquean las operaciones que lo empeoren.
 
 ## Verificación
 
-Sin dependencias npm; se corre con Node 22+ y Playwright (Python):
+Requisitos: Node 22+ para los tests unitarios y Python 3 con Playwright para los smoke tests. No hay dependencias npm.
 
 ```bash
+cd pwa
 for f in js/*.js js/vistas/*.js sw.js; do node --check "$f" || exit 1; done
-node --test tests/validacion.test.mjs tests/qr.test.mjs tests/estructura.test.mjs tests/categorias.test.mjs tests/ahorros.test.mjs
-python3 tests/smoke_v2.py    # servidor local en :8080
+
+node --test tests/validacion.test.mjs tests/qr.test.mjs tests/estructura.test.mjs \
+  tests/categorias.test.mjs tests/ahorros.test.mjs tests/ocr.test.mjs
+
+# con el servidor local corriendo en http://127.0.0.1:8080
+python3 tests/smoke_v2.py
 python3 tests/smoke_ocr.py
 python3 tests/smoke_qr.py
 ```
 
-`smoke_v2.py` cubre: 4 secciones, barra inferior de 5 lugares con «+» central de 44 px, Inicio liviano, pestaña Resumen con comparación/gráfico/saldo proyectado, alta manual, categorías por reglas, selector Egreso/Ingreso, fijos + «Podés gastar hoy», auto-post idempotente, filtros, estética plana (bordes 1px, radios 6/14, pesos 400/500, sin sombras/gradientes, `tabular-nums`), modo oscuro, paletas, export/import JSON y CSV, cifrado + bloqueo/desbloqueo, salt en metadatos, offline con Service Worker y alerta de duplicados. `smoke_ocr.py` cubre el preprocesado, PSM 6, ítems `cant x precio`, fecha por contexto e IVA. `smoke_qr.py` cubre foto QR, escaneo en vivo simulado, parseo KuDE, prioridad de total/fecha y offline con jsQR local.
+- **`smoke_v2.py`** recorre onboarding (nombre, ingreso, presupuesto sugerido 80 %), las 5 secciones, barra inferior/riel, alta manual, categoría por reglas, pestaña Resumen, fijos + auto-post idempotente, filtros, estética plana, modo oscuro, paletas, export/import, cifrado con bloqueo/desbloqueo, offline con Service Worker y alerta de duplicados. También verifica los contratos visuales de 390×844 y los espacios de escritorio.
+- **`smoke_ocr.py`** cubre el preprocesado a 1600 px, parámetros de Tesseract, ítems en dos líneas, total a pagar e IVA incluido.
+- **`smoke_qr.py`** cubre QR desde foto, escaneo en vivo con cámara simulada, parseo KuDE, prioridad de total/fecha y offline con jsQR local.
 
-## Privacidad
+## Límites honestos
 
-Todo se guarda en **IndexedDB de tu dispositivo**. No hay servidor, no hay login y **ninguna foto se sube a ningún lado**. El único recurso externo es el código del lector OCR (`cdn.jsdelivr.net`), que se descarga la primera vez con conexión y queda cacheado por el Service Worker para uso posterior sin internet. El lector QR (`vendor/jsqr.min.js`) y la fuente Inter viajan con la app.
-
-**Si activás contraseña no hay recuperación**: si la olvidás, hay que borrar los datos de la app y empezar de nuevo. Exportá una copia JSON antes.
-
-## Límites honestos del MVP
-
-- El OCR en papel térmico arrugado o con poca luz se equivoca; por eso la validación y la revisión humana son obligatorias.
-- El motor OCR se descarga la primera vez (requiere conexión) y queda en caché.
-- Borrar los datos de navegación o cambiar de celular borra la información si no exportaste una copia.
-- No incluye pagos, anuncios ni Play Store.
+- El OCR puede equivocarse en papel térmico arrugado o con poca luz; por eso siempre hay revisión humana antes de guardar.
+- La primera lectura de un ticket necesita conexión para descargar el motor OCR; después queda cacheado.
+- No incluye pagos, anuncios, backend ni sincronización entre dispositivos. Para respaldar o cambiar de celular, exportá una copia JSON.
+- Si olvidás la contraseña de cifrado, los datos no se pueden recuperar.

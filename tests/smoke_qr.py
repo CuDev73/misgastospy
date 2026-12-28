@@ -15,6 +15,9 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errores.append(f"pageerror: {e}"))
     page.on("console", lambda m: errores.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
     page.goto(URL, wait_until="networkidle")
+    page.wait_for_selector("#onboarding:not(.oculto)")
+    page.click("#onb-omitir")
+    page.wait_for_selector("#onboarding", state="hidden")
     tiene_detector = page.evaluate("'BarcodeDetector' in globalThis")
     print("BarcodeDetector nativo:", tiene_detector)
 

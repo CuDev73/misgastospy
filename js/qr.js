@@ -122,6 +122,7 @@ export async function iniciarEscanerQR(video, { onCodigo, onError, intervalo = 2
   video.playsInline = true;
   await video.play().catch(() => {});
   const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   let activo = true;
   let ocupado = false;
   const detener = () => {
@@ -134,8 +135,12 @@ export async function iniciarEscanerQR(video, { onCodigo, onError, intervalo = 2
     if (!activo || ocupado || video.readyState < 2 || !video.videoWidth) return;
     ocupado = true;
     try {
-      const c = canvasDesdeFuente(video, video.videoWidth, video.videoHeight, 1000);
-      const texto = await decodificarCanvas(c);
+      const escala = Math.min(1, 1000 / Math.max(video.videoWidth, video.videoHeight));
+      const w = Math.max(1, Math.round(video.videoWidth * escala));
+      const h = Math.max(1, Math.round(video.videoHeight * escala));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      ctx.drawImage(video, 0, 0, w, h);
+      const texto = await decodificarCanvas(canvas);
       if (texto && activo) {
         detener();
         onCodigo?.(texto);

@@ -43,7 +43,14 @@ export function aplicarTipoManual(tipo) {
 export function abrirAlta(tab) {
   mostrarTabMov('lista');
   $('panel-alta').classList.remove('oculto');
-  if (tab === 'manual') aplicarTipoManual('gasto');
+  if (tab === 'manual') {
+    aplicarTipoManual('gasto');
+    $('m-fecha').value = hoyISO();
+    $('m-comercio').dataset.tocado = '';
+    const sugerida = sugerirCategoria($('m-comercio').value);
+    const sel = $('m-categoria');
+    if ([...sel.options].some((o) => o.value === sugerida)) sel.value = sugerida;
+  }
   document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.classList.toggle('activa', b.dataset.tab === tab));
   $('panel-manual').classList.toggle('oculto', tab !== 'manual');
   $('panel-ticket').classList.toggle('oculto', tab !== 'ticket');

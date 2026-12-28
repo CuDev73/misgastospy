@@ -1,13 +1,15 @@
 import { $, gs } from '../ui.js';
 import { app } from '../estado.js';
-import { MESES_MES, hoyISO, hoyISOde, mesAnterior, movsDelMes, sumaTipo, comprometidoMes } from '../calculos.js';
+import {
+  MESES_MES, hoyISO, hoyISOde, mesAnterior, movsDelMes, sumaTipo, comprometidoMes, presupuestoMensual,
+} from '../calculos.js';
 
 export function renderResumen() {
   const estado = app.estado;
   const mes = hoyISO().slice(0, 7);
   const actual = movsDelMes(estado, mes);
   const gastos = sumaTipo(actual, 'gasto');
-  const presupuesto = Number(estado.settings.presupuesto || 0);
+  const presupuesto = presupuestoMensual(estado, mes);
   const comprometido = comprometidoMes(estado);
 
   const ant = sumaTipo(movsDelMes(estado, mesAnterior(mes)), 'gasto');
@@ -43,21 +45,40 @@ export function renderResumen() {
   }).join('');
   $('eje-x').innerHTML = etiquetas.map((e) => `<span>${e}</span>`).join('');
 
-  // Serie de saldo proyectado
-  const dias = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+  // Serie de saldo proyectado: lo gastado día a día y una proyección según
+  // el promedio diario de gastos variables del mes (no una tasa arbitraria).
+  const [anio, mesNum] = mes.split('-').map(Number);
+  const dias = new Date(anio, mesNum, 0).getDate();
+  const diaHoy = Math.min(dias, Number(hoyISO().slice(8, 10)) || 1);
+  const variables = actual.filter((m) => m.tipo === 'gasto' && !m.recurrenteId);
+  const porDia = {};
+  let gastoVariable = 0;
+  variables.forEach((m) => {
+    const monto = Number(m.monto) || 0;
+    gastoVariable += monto;
+    porDia[m.fecha] = (porDia[m.fecha] || 0) + monto;
+  });
+  const promedioDiario = gastoVariable / Math.max(1, diaHoy);
+  const proyeccionRestante = promedioDiario * Math.max(0, dias - diaHoy);
+  const escala = Math.max(1, presupuesto);
   const pts = [];
   let acum = 0;
-  const porDia = {};
-  actual.filter((m) => m.tipo === 'gasto' && !m.recurrenteId).forEach((m) => { porDia[m.fecha] = (porDia[m.fecha] || 0) + Number(m.monto); });
   for (let d = 1; d <= dias; d++) {
     const iso = `${mes}-${String(d).padStart(2, '0')}`;
-    acum += porDia[iso] || 0;
-    const saldo = presupuesto - comprometido - acum - (iso > hoyISO() ? presupuesto * 0.02 * (d - Number(hoyISO().slice(8, 10))) / dias : 0);
-    pts.push([(d - 1) / Math.max(1, dias - 1) * 300, 90 - Math.max(0, Math.min(1, saldo / Math.max(1, presupuesto - comprometido))) * 78]);
+    if (d <= diaHoy) acum += porDia[iso] || 0;
+    const gastoCurva = d <= diaHoy ? acum : gastoVariable + promedioDiario * (d - diaHoy);
+    const saldo = presupuesto - comprometido - gastoCurva;
+    const y = 90 - Math.max(0, Math.min(1, saldo / escala)) * 78;
+    pts.push([(d - 1) / Math.max(1, dias - 1) * 300, y]);
   }
   const linea = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
   const area = `${linea} L300,96 L0,96 Z`;
-  const hoyIdx = Math.min(dias - 1, Number(hoyISO().slice(8, 10)) - 1);
+  const hoyIdx = Math.min(dias - 1, diaHoy - 1);
   const hoyX = pts[hoyIdx][0].toFixed(1);
   $('serie-area').innerHTML = `<path d="${area}" fill="var(--brand-soft)"/><path d="${linea}" fill="none" stroke="var(--brand)" stroke-width="2"/><line x1="${hoyX}" y1="0" x2="${hoyX}" y2="96" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="3 3"/>`;
+
+  const saldoFin = presupuesto - comprometido - gastoVariable - proyeccionRestante;
+  $('proyeccion-resumen').textContent = presupuesto > 0
+    ? `Al ritmo actual (${gs(promedioDiario)} por día en gastos variables), el saldo estimado al cierre sería ${gs(saldoFin)}${saldoFin < 0 ? ' (te faltaría plata)' : ''}.`
+    : 'Configurá un presupuesto o registrá un ingreso para ver la proyección.';
 }

@@ -5,44 +5,51 @@ import { todasCategorias, hoyISO } from '../calculos.js';
 export function sincronizarAjustes() {
   const s = app.estado.settings;
   $('aj-nombre').value = s.nombre || '';
+  $('aj-usuario').value = s.usuario || '';
+  $('aj-ingreso').value = s.ingresoMensual || '';
   $('aj-presupuesto').value = s.presupuesto || '';
   $('aj-clave').value = '';
-  $('presupuestos-categoria').innerHTML = todasCategorias(app.estado).map((c) => `
-    <div class="fila-2" style="align-items:center">
-      <label class="texto-small" for="pc-${esc(c.id)}">${esc(c.nombre)}</label>
-      <input class="input precio" id="pc-${esc(c.id)}" data-cat="${esc(c.nombre)}" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" value="${Number((s.presupuestosCategoria || {})[c.nombre] || 0) || ''}" />
-    </div>`).join('');
+  const catsGasto = todasCategorias(app.estado).filter((c) => c.tipo === 'gasto' && c.activo);
+  $('presupuestos-categoria').innerHTML = catsGasto.length
+    ? catsGasto.map((c) => `
+      <div class="presupuesto-fila">
+        <label for="pc-${esc(c.id)}">${esc(c.nombre)}</label>
+        <input class="input precio" id="pc-${esc(c.id)}" data-cat="${esc(c.nombre)}" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" value="${Number((s.presupuestosCategoria || {})[c.nombre] || 0) || ''}" />
+      </div>`).join('')
+    : '<p class="texto-small">No hay categorías de gasto activas.</p>';
   renderizarCategoriasAdmin();
 }
 
-// Lista las categorías personalizables (con sus datos de icono/color).
+// Lista las categorías personalizables agrupadas por tipo, en tarjetas compactas.
 export function renderizarCategoriasAdmin() {
   const cont = $('lista-categorias');
   if (!cont) return;
   const lista = todasCategorias(app.estado);
-  cont.innerHTML = lista.map((c) => `
-    <div class="fila-2 cat-fila" data-cat-id="${esc(c.id)}" style="align-items:center; gap:12px">
-      <div class="campo">
-        <label class="texto-small">Icono</label>
-        <span class="texto-small" data-cat-icono-preview="${esc(c.id)}">${c.icono ? `<img src="${esc(c.icono)}" alt="Icono" style="max-width:24px;max-height:24px">` : 'Sin icono'}</span>
-        <input type="file" accept="image/*" class="oculto" data-cat-icono="${esc(c.id)}" id="cat-icono-${esc(c.id)}" />
-        <label for="cat-icono-${esc(c.id)}" class="btn-texto">Elegir</label>
-      </div>
-      <div class="campo">
-        <label class="texto-small">Color</label>
-        <input type="color" data-cat-color="${esc(c.id)}" value="${esc(c.color || '#0E8A47')}" />
-      </div>
-      <div class="campo">
-        <label class="texto-small">Nombre</label>
-        <input class="input" value="${esc(c.nombre)}" data-cat-nombre="${esc(c.id)}" />
-      </div>
-      <div class="campo">
-        <button class="btn btn-secundario" data-cat-toggle="${esc(c.id)}" type="button">${c.activo ? 'Desactivar' : 'Activar'}</button>
-      </div>
-      <div class="campo">
-        <button class="btn-texto" data-cat-borrar="${esc(c.id)}" type="button">Borrar</button>
-      </div>
-    </div>`).join('');
+  const grupos = [{ tipo: 'gasto', titulo: 'Gastos' }, { tipo: 'ingreso', titulo: 'Ingresos' }];
+  cont.innerHTML = grupos.map(({ tipo, titulo }) => {
+    const cats = lista.filter((c) => c.tipo === tipo);
+    return `<div class="cat-grupo">
+      <h3 class="texto-h3 cat-grupo-titulo">${titulo} <span class="muted">· ${cats.filter((c) => c.activo).length} activas de ${cats.length}</span></h3>
+      <div class="cat-grupo-lista">${cats.map((c) => {
+        const iconoId = `cat-icono-${c.id}`;
+        return `<div class="cat-card${c.activo ? '' : ' inactiva'}" data-cat-id="${esc(c.id)}">
+          <div class="cat-card-top">
+            <label class="cat-icono-btn" for="${esc(iconoId)}" title="Cambiar icono">
+              ${c.icono ? `<img src="${esc(c.icono)}" alt="Icono de ${esc(c.nombre)}" />` : '<span aria-hidden="true">＋</span>'}
+            </label>
+            <input type="file" accept="image/*" class="oculto" data-cat-icono="${esc(c.id)}" id="${esc(iconoId)}" aria-label="Icono de ${esc(c.nombre)}" />
+            <input type="color" class="cat-color-input" data-cat-color="${esc(c.id)}" value="${esc(c.color || '#0E8A47')}" aria-label="Color de ${esc(c.nombre)}" />
+            <input class="input cat-nombre-input" value="${esc(c.nombre)}" data-cat-nombre="${esc(c.id)}" aria-label="Nombre de ${esc(c.nombre)}" maxlength="32" />
+          </div>
+          <div class="cat-card-acciones">
+            <span class="badge cat-tipo-tag">${c.activo ? 'Activa' : 'Inactiva'}</span>
+            <button class="btn-texto" data-cat-toggle="${esc(c.id)}" type="button">${c.activo ? 'Desactivar' : 'Activar'}</button>
+            <button class="btn-texto" data-cat-borrar="${esc(c.id)}" type="button">Borrar</button>
+          </div>
+        </div>`;
+      }).join('')}</div>
+    </div>`;
+  }).join('');
 }
 
 export function exportarJSON() {

@@ -11,6 +11,24 @@ with sync_playwright() as p:
     page.on("console", lambda m: errores.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
     page.goto(URL, wait_until="networkidle")
 
+    # Presentacion inicial (onboarding): nombre, ingreso y presupuesto sugerido
+    page.wait_for_selector("#onboarding:not(.oculto)")
+    page.click("#onb-siguiente")
+    page.fill("#onb-nombre", "Ana")
+    page.fill("#onb-ingreso", "1000000")
+    assert page.input_value("#onb-presupuesto") == "800000", page.input_value("#onb-presupuesto")
+    assert "80 %" in page.inner_text("#onb-presupuesto-ayuda")
+    page.click("#onb-siguiente")
+    page.click("#onb-siguiente")
+    page.wait_for_selector("#onboarding", state="hidden")
+    assert page.evaluate("""async () => {
+      const db = await new Promise(r=>{const q=indexedDB.open('gastos-local',1);q.onsuccess=()=>r(q.result)});
+      const reg = await new Promise(r=>{const q=db.transaction('estado','readonly').objectStore('estado').get('principal');q.onsuccess=()=>r(q.result)});
+      const s = reg.datos.settings;
+      return s.usuario === 'Ana' && s.ingresoMensual === 1000000 && s.presupuesto === 800000 && s.onboarding === true;
+    }""")
+    print("OK onboarding: nombre + ingreso + presupuesto sugerido 80% + se guarda")
+
     # 5 secciones
     for vista in ["panel", "movimientos", "fijos", "ahorros", "ajustes"]:
         page.click(f'.barra-inferior [data-vista="{vista}"]')

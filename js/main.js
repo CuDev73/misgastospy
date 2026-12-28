@@ -1,4 +1,4 @@
-import { $ } from './ui.js';
+import { $, actualizarAvisoReservas } from './ui.js';
 import { app, guardar, cargarEstado } from './estado.js';
 import { estadoInicial, autoPostFijos, excesoReserva, reservaTotal } from './calculos.js';
 import { aplicarApariencia } from './apariencia.js';
@@ -6,9 +6,24 @@ import { enlazar } from './eventos.js';
 import { mostrarVista } from './navegacion.js';
 import { llenarCategorias } from './vistas/movimientos.js';
 import { sincronizarAjustes } from './vistas/ajustes.js';
+import { mostrarOnboarding } from './vistas/onboarding.js';
+
+function mostrarErrorLectura() {
+  const el = $('banner-reservas');
+  if (!el) return;
+  el.textContent = 'No se pudieron leer tus datos guardados. No se guardará nada para no sobrescribirlos; recargá la página o revisá el almacenamiento del navegador.';
+  el.classList.remove('oculto');
+}
 
 function arrancar() {
   llenarCategorias();
+  if (app.dbLecturaFallida) {
+    aplicarApariencia(app.estado);
+    sincronizarAjustes();
+    mostrarVista(app.vistaActual);
+    mostrarErrorLectura();
+    return;
+  }
   const sim = structuredClone(app.estado);
   const auto = autoPostFijos(sim);
   if (auto && !(reservaTotal(sim) > 0 && excesoReserva(sim) > 0)) {
@@ -19,11 +34,14 @@ function arrancar() {
   aplicarApariencia(app.estado);
   sincronizarAjustes();
   mostrarVista(app.vistaActual);
+  actualizarAvisoReservas(app.estado);
   if (auto && app.estado === sim) guardar().catch((e) => console.error('Error al guardar auto-post:', e));
-  const exceso = excesoReserva(app.estado);
-  if (reservaTotal(app.estado) > 0 && exceso > 0) {
-    const avisoEl = document.getElementById('aviso');
-    if (avisoEl) { avisoEl.textContent = `Atención: hay ₲ ${exceso.toLocaleString('es-PY')} de reservas sin cubrir. Resolvelo ajustando presupuesto, ingresos o reservas.`; avisoEl.classList.remove('oculto'); }
+  if (!app.estado.settings.onboarding) {
+    mostrarOnboarding(() => {
+      aplicarApariencia(app.estado);
+      sincronizarAjustes();
+      mostrarVista(app.vistaActual);
+    });
   }
 }
 
@@ -42,7 +60,9 @@ async function iniciar() {
     }
   } catch (err) {
     console.error(err);
+    app.dbLecturaFallida = true;
     app.estado = estadoInicial();
+    app.estado.settings.onboarding = true;
   }
   arrancar();
 }

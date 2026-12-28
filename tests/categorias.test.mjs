@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   derivarCategoriasIniciales, estadoInicial, normalizarEstado,
   obtenerCategorias, todasCategorias, crearCategoria, guardarCategoria,
-  eliminarCategoria, contarReferencias,
+  eliminarCategoria, contarReferencias, renombrarCategoria, fusionarCategorias,
 } from '../js/calculos.js';
 
 const ESTADO_VACIO = () => estadoInicial();
@@ -80,6 +80,44 @@ test('eliminarCategoria protege las que tienen referencias', () => {
   const catHogar = e.categorias.find((c) => c.nombre === 'Hogar');
   assert.equal(eliminarCategoria(e, catHogar), true);
   assert.ok(!e.categorias.some((c) => c.id === catHogar.id));
+});
+
+test('renombrarCategoria actualiza movimientos, fijos y presupuesto por categoría sin mutar el original', () => {
+  const e = ESTADO_VACIO();
+  e.movimientos.push({ id: 'm1', fecha: '2026-01-01', tipo: 'gasto', monto: 100, comercio: 'X', categoria: 'Alimentos', origen: 'manual' });
+  e.recurrentes.push({ id: 'r1', nombre: 'Comida', tipo: 'variable', monto: 100, categoria: 'Alimentos', frecuencia: 'mensual', diaPago: 5, activo: true });
+  e.settings.presupuestosCategoria = { Alimentos: 500000, Hogar: 100000 };
+  const cat = e.categorias.find((c) => c.nombre === 'Alimentos');
+  const r = renombrarCategoria(e, cat.id, 'Comida diaria');
+  assert.equal(r.error, undefined);
+  assert.equal(r.categoria.nombre, 'Comida diaria');
+  assert.equal(e.categorias.find((c) => c.id === cat.id).nombre, 'Alimentos'); // original intacto
+  assert.equal(r.estado.movimientos[0].categoria, 'Comida diaria');
+  assert.equal(r.estado.recurrentes[0].categoria, 'Comida diaria');
+  assert.deepEqual(r.estado.settings.presupuestosCategoria, { 'Comida diaria': 500000, Hogar: 100000 });
+});
+
+test('renombrarCategoria rechaza vacío o duplicado (sin distinguir mayúsculas)', () => {
+  const e = ESTADO_VACIO();
+  const cat = e.categorias.find((c) => c.nombre === 'Alimentos');
+  assert.ok(renombrarCategoria(e, cat.id, '  ').error);
+  assert.ok(renombrarCategoria(e, cat.id, 'hogar').error);
+  assert.ok(renombrarCategoria(e, 'no-existe', 'X').error);
+  assert.equal(renombrarCategoria(e, cat.id, 'Alimentos').estado, e);
+});
+
+test('fusionarCategorias incorpora categorías nuevas sin duplicar ids ni nombres', () => {
+  const e = ESTADO_VACIO();
+  const res = fusionarCategorias(e.categorias, [
+    { id: 'nueva', nombre: 'Mascotas', tipo: 'gasto', activo: true },
+    { id: 'otra', nombre: 'alimentos', tipo: 'gasto', activo: true }, // nombre duplicado
+    { id: 'cat-Hogar', nombre: 'Casa', tipo: 'gasto', activo: true }, // id duplicado
+    { id: 'mala', nombre: 'Mala', tipo: 'invalido', activo: true },
+    null,
+  ]);
+  assert.equal(res.length, e.categorias.length + 1);
+  assert.ok(res.some((c) => c.nombre === 'Mascotas' && c.tipo === 'gasto'));
+  assert.ok(!res.some((c) => c.nombre === 'Mala'));
 });
 
 test('guardarCategoria hace upsert por id', () => {

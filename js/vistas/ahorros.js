@@ -24,7 +24,7 @@ export function renderAhorros() {
   const exceso = excesoReserva(estado);
   const alerta = $('ahorro-alerta');
   if (reservaTotal(estado) > 0 && exceso > 0) {
-    alerta.textContent = `Inconsistencia: faltan ₲ ${exceso.toLocaleString('es-PY')} para cubrir las reservas. Resolvelo liberando/transformando reservas, subiendo el presupuesto o registrando ingresos.`;
+    alerta.textContent = `Inconsistencia: faltan ${gs(exceso)} para cubrir las reservas. Resolvelo liberando o transformando reservas, o subiendo el presupuesto.`;
     alerta.classList.remove('oculto');
   } else {
     alerta.textContent = '';
@@ -35,37 +35,38 @@ export function renderAhorros() {
     const orden = { activa: 0, pausada: 1, completada: 2, archivada: 3 };
     return (orden[a.estado] ?? 9) - (orden[b.estado] ?? 9) || String(a.nombre).localeCompare(String(b.nombre));
   });
+  $('ahorro-resumen').classList.toggle('oculto', metas.length === 0);
   const cont = $('lista-metas');
   if (!metas.length) {
     cont.innerHTML = '<p class="texto-small">Todavía no creaste metas. Podés separar una parte de tu dinero sin mezclarlo con los gastos.</p>';
   } else {
-    cont.innerHTML = metas.map((m) => {
+    cont.innerHTML = `<div class="lista-metas-grid">${metas.map((m) => {
       const saldo = saldoMeta(estado, m.id);
       const prog = progresoMeta(estado, m);
       const restante = restanteMeta(estado, m);
       const icono = m.icono ? `<span>${esc(m.icono)}</span>` : '';
-      const color = m.color ? ` style="border-left:4px solid ${esc(m.color)}"` : '';
+      const punto = m.color ? `<span class="meta-dot" style="background:${esc(m.color)}"></span>` : '';
       const fecha = m.fechaObjetivo ? `<span class="texto-small">Objetivo: ${esc(m.fechaObjetivo)}</span>` : '';
       return `
-      <div class="meta-card" data-meta-card="${esc(m.id)}"${color}>
+      <div class="meta-card" data-meta-card="${esc(m.id)}">
         <div class="meta-card-cabeza">
           <div>
-            <div class="meta-card-nombre">${icono}<span>${esc(m.nombre)}</span></div>
+            <div class="meta-card-nombre">${punto}${icono}<span>${esc(m.nombre)}</span></div>
             <div class="fila-botones" style="margin-top:4px">${chipModo(m)} ${chipEstado(m)}</div>
           </div>
           <button class="btn-texto" data-meta-ver="${esc(m.id)}" type="button">Ver</button>
         </div>
         <div class="barra-progreso"><div class="barra-progreso-relleno" style="width:${prog.toFixed(1)}%"></div></div>
-        <div class="fila-2">
-          <span class="texto-small">${gs(saldo)} de ${gs(m.objetivo || 0)}</span>
-          <span class="texto-small" style="text-align:right">${prog.toFixed(0)}%</span>
+        <div class="meta-pie">
+          <span>${gs(saldo)} de ${gs(m.objetivo || 0)}</span>
+          <strong>${prog.toFixed(0)}%</strong>
         </div>
-        <div class="fila-2">
-          <span class="texto-small">Falta: ${gs(restante)}</span>
+        <div class="meta-pie">
+          <span>Falta: ${gs(restante)}</span>
           ${fecha}
         </div>
       </div>`;
-    }).join('');
+    }).join('')}</div>`;
   }
 
   // refrescar detalle si está abierto
@@ -115,17 +116,15 @@ export function renderDetalleMeta(metaId) {
   const inputMonto = $('meta-transferir-normal-monto');
   if (!inputMonto.value && saldo > 0) inputMonto.placeholder = String(saldo);
 
-  // resolver saldo reservado (para archivar)
+  // resolver saldo reservado (solo al intentar archivar una meta activa,
+  // o para metas pausadas/completadas); evita duplicar la transferencia normal.
   const resolver = $('meta-resolver');
   const necesitaResolver = meta.modo === 'reservado' && saldo > 0 && meta.estado !== 'archivada';
-  if (meta.modo === 'reservado' && meta.estado !== 'archivada') {
-    resolver.classList.toggle('oculto', !necesitaResolver);
-    $('meta-resolver-info').textContent = necesitaResolver
-      ? `Esta meta tiene ${gs(saldo)} reservados. Para archivarla primero tenés que liberar o transferir ese saldo.`
-      : 'No hay saldo reservado pendiente de resolver.';
-  } else {
-    resolver.classList.add('oculto');
-  }
+  const mostrarResolver = necesitaResolver && (meta.estado !== 'activa' || app.mostrarResolver === meta.id);
+  resolver.classList.toggle('oculto', !mostrarResolver);
+  $('meta-resolver-info').textContent = necesitaResolver
+    ? `Esta meta tiene ${gs(saldo)} reservados. Para archivarla primero tenés que liberar o transferir ese saldo.`
+    : 'No hay saldo reservado pendiente de resolver.';
   $('meta-transferir-destino').innerHTML = destinos.length
     ? destinos.map((x) => `<option value="${esc(x.id)}">${esc(x.nombre)} (${gs(saldoMeta(estado, x.id))})</option>`).join('')
     : '<option value="">No hay otra meta reservada activa</option>';
@@ -144,17 +143,17 @@ export function renderDetalleMeta(metaId) {
   if (!items.length) {
     cont.innerHTML = '<p class="texto-small">Sin operaciones todavía.</p>';
   } else {
-    cont.innerHTML = `<table class="tabla"><thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Monto</th></tr></thead><tbody>
+    cont.innerHTML = `<div class="tabla-scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th class="derecha">Monto</th></tr></thead><tbody>
       ${items.map((it) => {
         if (it._tipo === 'evento') {
           const e = it.e;
-          return `<tr><td>${esc(e.fecha || '')}</td><td>Conversión</td><td>${esc(e.modoAnterior)} → ${esc(e.modoNuevo)}${e.descripcion ? ' · ' + esc(e.descripcion) : ''}</td><td>${gs(e.saldoAfectado || 0)}</td></tr>`;
+          return `<tr><td class="nowrap">${esc(e.fecha || '')}</td><td>Conversión</td><td>${esc(e.modoAnterior)} → ${esc(e.modoNuevo)}${e.descripcion ? ' · ' + esc(e.descripcion) : ''}</td><td class="derecha">${gs(e.saldoAfectado || 0)}</td></tr>`;
         }
         const o = it.o;
         const tipo = o.tipo === 'aporte' ? 'Aporte' : 'Retiro';
         const extra = o.esResolucion ? ' (resolución)' : (o.referencia ? ' (transferencia)' : '');
-        return `<tr><td>${esc(o.fecha || '')}</td><td>${tipo}${extra}</td><td>${esc(o.descripcion || '')}</td><td>${o.tipo === 'retiro' ? '-' : '+'}${gs(o.monto)}</td></tr>`;
+        return `<tr><td class="nowrap">${esc(o.fecha || '')}</td><td>${tipo}${extra}</td><td>${esc(o.descripcion || '')}</td><td class="derecha">${o.tipo === 'retiro' ? '-' : '+'}${gs(o.monto)}</td></tr>`;
       }).join('')}
-    </tbody></table>`;
+    </tbody></table></div>`;
   }
 }

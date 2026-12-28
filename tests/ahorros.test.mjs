@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   estadoInicial, normalizarEstado,
   saldoMeta, progresoMeta, restanteMeta, reservaTotal, disponibleActual, disponibleReal, excesoReserva,
+  presupuestoMensual,
   crearMeta, registrarOperacion, transferirAhorro, convertirModoMeta,
   cambiarEstadoMeta, liberarSaldoParaArchivar, fusionarAhorros,
   resumenAhorros,
@@ -262,6 +263,53 @@ test('fusión de import: no duplica, ignora huérfanas y transferencias rotas', 
   assert.equal(f.transferenciasRotas.length, 1);
   assert.ok(!est.operacionesAhorro.some((o) => o.id === 'o3')); // rota no incorporada
   assert.equal(est.eventosAhorro.length, 1);
+});
+
+test('presupuestoMensual usa el presupuesto; si es 0, el ingreso mensual o los ingresos del mes', () => {
+  const e = baseEstado();
+  e.settings.presupuesto = 0;
+  e.settings.ingresoMensual = 0;
+  assert.equal(presupuestoMensual(e, '2026-12'), 0);
+  e.settings.ingresoMensual = 2500000;
+  assert.equal(presupuestoMensual(e, '2026-12'), 2500000);
+  assert.equal(disponibleActual(e, '2026-12'), 2500000);
+  agregarMovimientoManual(e, { tipo: 'ingreso', monto: 3000000, fecha: '2026-12-01' });
+  assert.equal(presupuestoMensual(e, '2026-12'), 3000000);
+  e.settings.ingresoMensual = 0;
+  assert.equal(presupuestoMensual(e, '2026-12'), 3000000);
+  e.settings.presupuesto = 1000000;
+  assert.equal(presupuestoMensual(e, '2026-12'), 1000000);
+});
+
+test('fusión de import: descarta registros de ahorro con esquema inválido y los cuenta', () => {
+  const e = baseEstado();
+  const datos = {
+    metasAhorro: [{ id: 'm1', nombre: 'A', objetivo: 0, modo: 'seguimiento', estado: 'activa' }], // objetivo inválido
+    operacionesAhorro: [{ id: 'o1', metaId: 'm1', tipo: 'aporte', monto: 100, fecha: '2026-13-01' }], // fecha inválida
+    eventosAhorro: [{ id: 'e1', metaId: 'm1', modoAnterior: 'seguimiento', modoNuevo: 'otro', saldoAfectado: 0 }],
+  };
+  const f = fusionarAhorros(e, datos);
+  assert.equal(f.invalidosAhorro, 3);
+  assert.equal(f.estado.metasAhorro.length, 0);
+  assert.equal(f.estado.operacionesAhorro.length, 0);
+  assert.equal(f.estado.eventosAhorro.length, 0);
+});
+
+test('fusionarAhorros rechaza transferencia entre la misma meta', () => {
+  const e = baseEstado();
+  const datos = {
+    metasAhorro: [{ id: 'm1', nombre: 'A', objetivo: 1000, modo: 'reservado', estado: 'activa' }],
+    operacionesAhorro: [
+      { id: 'o1', metaId: 'm1', tipo: 'retiro', monto: 100, fecha: '2026-12-01', referencia: 't1' },
+      { id: 'o2', metaId: 'm1', tipo: 'aporte', monto: 100, fecha: '2026-12-01', referencia: 't1' },
+    ],
+  };
+  const f = fusionarAhorros(e, datos);
+  assert.equal(f.metasAhorro, undefined); // no expone metas sueltas
+  assert.equal(f.estado.metasAhorro.length, 1);
+  assert.equal(f.operacionesAhorro, undefined);
+  assert.equal(f.estado.operacionesAhorro.length, 0);
+  assert.deepEqual(f.transferenciasRotas, ['t1']);
 });
 
 test('resumenAhorros calcula totales', () => {

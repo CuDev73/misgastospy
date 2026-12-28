@@ -4,6 +4,9 @@ import {
   aNumero, buscarMontos, detectarTotal, detectarFecha, detectarIva,
   extraerItems, evaluarCoherenciaTicket, preprocesarPixeles,
 } from '../js/ocr.js';
+import {
+  fechaISOValida, validarMovimientoImportado, validarRecurrenteImportado, normalizarEstado, estadoInicial,
+} from '../js/calculos.js';
 
 // En Paraguay el precio de góndola ya incluye IVA: la suma de ítems debe dar el total.
 const TICKET_COHERENTE = [
@@ -106,6 +109,67 @@ test('detectarFecha prefiere la fecha de emision e ignora timbrado y vigencia', 
   assert.equal(detectarFecha('Emisión\n05/04/2025'), '2025-04-05');
   assert.equal(detectarFecha('Timbrado 12345678\nVigencia 31/12/2030'), null);
   assert.equal(detectarFecha('Timbrado 12345678 Fecha de emisión 02/03/2026'), '2026-03-02');
+});
+
+test('fechaISOValida rechaza fechas imposibles y formatos raros', () => {
+  assert.equal(fechaISOValida('2026-12-27'), true);
+  assert.equal(fechaISOValida('2024-02-29'), true);
+  assert.equal(fechaISOValida('2025-02-29'), false);
+  assert.equal(fechaISOValida('2026-13-01'), false);
+  assert.equal(fechaISOValida('27/12/2026'), false);
+  assert.equal(fechaISOValida(null), false);
+});
+
+test('validarMovimientoImportado acepta movimientos válidos y descarta inválidos', () => {
+  const ok = validarMovimientoImportado({
+    id: 'm1', tipo: 'gasto', monto: 12500, fecha: '2026-12-27',
+    comercio: '  Superseis ', categoria: 'Alimentos', origen: 'ticket', confianza: 'revisado',
+  });
+  assert.equal(ok.id, 'm1');
+  assert.equal(ok.monto, 12500);
+  assert.equal(ok.comercio, 'Superseis');
+  assert.equal(ok.origen, 'ticket');
+  const minimo = validarMovimientoImportado({ id: 'm2', tipo: 'ingreso', monto: 5000, fecha: '2026-12-27' });
+  assert.equal(minimo.origen, 'manual');
+  assert.equal(minimo.confianza, 'confirmado');
+  assert.equal(minimo.categoria, 'Otro');
+  assert.equal(validarMovimientoImportado(null), null);
+  assert.equal(validarMovimientoImportado({ id: '', tipo: 'gasto', monto: 100, fecha: '2026-12-27' }), null);
+  assert.equal(validarMovimientoImportado({ id: 'x', tipo: 'gasto', monto: -1, fecha: '2026-12-27' }), null);
+  assert.equal(validarMovimientoImportado({ id: 'x', tipo: 'gasto', monto: 0, fecha: '2026-12-27' }), null);
+  assert.equal(validarMovimientoImportado({ id: 'x', tipo: 'otro', monto: 100, fecha: '2026-12-27' }), null);
+  assert.equal(validarMovimientoImportado({ id: 'x', tipo: 'gasto', monto: 100, fecha: '2026-02-30' }), null);
+  assert.equal(validarMovimientoImportado({ id: 'x', tipo: 'gasto', monto: 100, fecha: '2026-12-27', origen: 'raro' }), null);
+  assert.equal(validarMovimientoImportado({ id: 'x', tipo: 'gasto', monto: 100, fecha: '2026-12-27', confianza: 'rara' }), null);
+});
+
+test('validarRecurrenteImportado valida tipo, frecuencia, día y cadaXdias', () => {
+  const base = { id: 'r1', nombre: 'Alquiler', monto: 1200000, tipo: 'fijo', frecuencia: 'mensual', diaPago: 5 };
+  const ok = validarRecurrenteImportado(base);
+  assert.equal(ok.nombre, 'Alquiler');
+  assert.equal(ok.activo, true);
+  assert.equal(ok.autoPost, false);
+  assert.equal(validarRecurrenteImportado({ ...base, tipo: 'raro' }), null);
+  assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'rara' }), null);
+  assert.equal(validarRecurrenteImportado({ ...base, diaPago: 0 }), null);
+  assert.deepEqual(validarRecurrenteImportado({ ...base, diaPago: -1 }), { ...base, diaPago: -1, categoria: 'Otro', comercio: '', notas: '', activo: true, autoPost: false });
+  assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'semanal', diaPago: 8 }), null);
+  assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'semanal', diaPago: 7 }).diaPago, 7);
+  assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'quincenal', diaPago: 16 }), null);
+  assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'cada_x_dias', diaPago: 2, cadaXdias: 15 }).cadaXdias, 15);
+  assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'cada_x_dias', diaPago: 2, cadaXdias: 0 }), null);
+  assert.equal(validarRecurrenteImportado({ ...base, monto: 10.5 }), null);
+  assert.equal(validarRecurrenteImportado({ ...base, monto: 1500000 }).monto, 1500000);
+});
+
+test('normalizarEstado migra onboarding: usuarios nuevos lo ven, con datos no', () => {
+  assert.equal(estadoInicial().settings.onboarding, false);
+  assert.equal(normalizarEstado({ settings: {}, movimientos: [], recurrentes: [] }).settings.onboarding, false);
+  assert.equal(normalizarEstado({ settings: {}, movimientos: [], recurrentes: [], presupuesto: 0 }).settings.onboarding, false);
+  const conDatos = normalizarEstado({ settings: { presupuesto: 300000 }, movimientos: [], recurrentes: [] });
+  assert.equal(conDatos.settings.onboarding, true);
+  const explicito = normalizarEstado({ settings: { onboarding: false }, movimientos: [{ id: 'm', fecha: '2026-01-01', tipo: 'gasto', monto: 1 }], recurrentes: [] });
+  assert.equal(explicito.settings.onboarding, false);
 });
 
 test('preprocesarPixeles pasa a gris, estira contraste y binariza', () => {

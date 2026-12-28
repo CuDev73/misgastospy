@@ -6,14 +6,14 @@ export const FRECUENCIAS = {
 };
 export const MESES_MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 export const REGLAS = [
-  [/netflix|spotify|gimnasio|youtube|disney|hbo|icloud|suscripcion/i, 'Suscripciones'],
-  [/superseis|el real|coto|sta\.? elena|ganadera|yeruti|tupi|mercado|abasto|panaderia|heladera|tomate|leche|arroz/i, 'Alimentos'],
-  [/farmacia|medico|clinica|hospital|remedio|laboratorio/i, 'Salud'],
-  [/taxi|uber|bolt|combustible|gasolina|pasaje|colectivo|estacionamiento|peaje/i, 'Transporte'],
-  [/bristol|nissei|chacomer|electromax|inverfin|electronico|celular|tv/i, 'Tecnología'],
-  [/limpieza|detergente|jabon|desinfectante|papel higienico/i, 'Limpieza'],
-  [/alquiler|luz|agua|internet|gas|condominio/i, 'Hogar'],
-  [/curso|escuela|universidad|libro|matricula/i, 'Educación'],
+  [/netflix|spotify|gimnasio|youtube|disney|hbo|max|prime|icloud|crunchyroll|suscripcion|plan\s+movil/i, 'Suscripciones'],
+  [/superseis|el real|coto|sta\.? elena|ganadera|yeruti|tupi|biggie|stock|luisito|arete|mercado|abasto|supermercado|despensa|minimarket|autoservicio|panaderia|verduleria|fruteria|carniceria|tomate|leche|arroz|pan\b/i, 'Alimentos'],
+  [/farmacia|farmacenter|punto\s*farma|farma|drogueria|medico|clinica|hospital|sanatorio|remedio|laboratorio|odontologo|dentista/i, 'Salud'],
+  [/taxi|uber|bolt|muv|combustible|gasolina|nafta|diesel|gnv|petrobras|shell|copetrol|puma|axion|estacion\s+de\s+servicio|gasolinera|pasaje|colectivo|estacionamiento|peaje/i, 'Transporte'],
+  [/bristol|nissei|chacomer|electromax|inverfin|electronico|celular|computadora|notebook|tv\b|tigo|claro|personal|entel|vox/i, 'Tecnología'],
+  [/limpieza|detergente|jabon|lavandina|desinfectante|papel\s+higienico|escoba|trapo/i, 'Limpieza'],
+  [/alquiler|alquileres|luz|ande|agua|essap|internet|gas|condominio|expensas|municipalidad|recoleccion|alumbrado/i, 'Hogar'],
+  [/curso|colegio|escuela|instituto|universidad|academia|libro|matricula|capacitacion/i, 'Educación'],
 ];
 export const PALETAS = {
   quixotic: '#0E8A47',
@@ -41,7 +41,7 @@ export function mesAnterior(iso) {
 export function sugerirCategoria(texto) {
   const t = String(texto || '');
   for (const [rx, cat] of REGLAS) if (rx.test(t)) return cat;
-  return 'Alimentos';
+  return 'Otro';
 }
 export function uuid() { return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
 
@@ -59,6 +59,7 @@ export function estadoInicial() {
     settings: {
       nombre: 'Mis gastos', modo: 'claro', paleta: 'quixotic', acento: '#0E8A47',
       icono: null, presupuesto: 0, presupuestosCategoria: {}, pin: null,
+      usuario: '', ingresoMensual: 0, onboarding: false,
     },
     movimientos: [],
     recurrentes: [],
@@ -71,8 +72,9 @@ export function estadoInicial() {
 export function normalizarEstado(datos) {
   const base = estadoInicial();
   if (!datos || typeof datos !== 'object') return base;
-  return {
-    settings: { ...base.settings, ...(datos.settings || {}) },
+  const settings = { ...base.settings, ...(datos.settings || {}) };
+  const estado = {
+    settings,
     movimientos: Array.isArray(datos.movimientos) ? datos.movimientos : [],
     recurrentes: Array.isArray(datos.recurrentes) ? datos.recurrentes : [],
     categorias: Array.isArray(datos.categorias) ? datos.categorias : base.categorias,
@@ -80,6 +82,15 @@ export function normalizarEstado(datos) {
     operacionesAhorro: Array.isArray(datos.operacionesAhorro) ? datos.operacionesAhorro : [],
     eventosAhorro: Array.isArray(datos.eventosAhorro) ? datos.eventosAhorro : [],
   };
+  if (datos.settings?.onboarding === undefined) {
+    // Usuarios con datos de versiones anteriores no ven la presentación inicial.
+    const tieneDatos = estado.movimientos.length > 0 || estado.recurrentes.length > 0 ||
+      estado.metasAhorro.length > 0 || Number(settings.presupuesto || 0) > 0;
+    settings.onboarding = tieneDatos;
+  } else {
+    settings.onboarding = !!datos.settings.onboarding;
+  }
+  return estado;
 }
 
 // --- Categorías personalizables ---
@@ -97,13 +108,50 @@ export function contarReferencias(estado, cat) {
   n += (estado.recurrentes || []).filter((r) => r.categoria === cat.nombre).length;
   return n;
 }
+function claveCategoria(nombre) { return String(nombre || '').trim().toLowerCase(); }
 export function crearCategoria(estado, nombre, tipo) {
   const n = String(nombre || '').trim();
   if (!n || !['gasto', 'ingreso'].includes(tipo)) return null;
-  if (todasCategorias(estado).some((c) => c.nombre === n)) return null;
+  if (todasCategorias(estado).some((c) => claveCategoria(c.nombre) === claveCategoria(n))) return null;
   const cat = { id: uuid(), nombre: n, tipo, activo: true, icono: null, color: null };
   (estado.categorias || (estado.categorias = [])).push(cat);
   return cat;
+}
+export function renombrarCategoria(estado, id, nombre) {
+  const n = String(nombre || '').trim();
+  const actual = (estado.categorias || []).find((c) => c.id === id);
+  if (!actual) return { error: 'La categoría no existe.' };
+  if (!n) return { error: 'El nombre no puede estar vacío.' };
+  if (todasCategorias(estado).some((c) => c.id !== id && claveCategoria(c.nombre) === claveCategoria(n))) {
+    return { error: 'Ya existe una categoría con ese nombre.' };
+  }
+  const anterior = actual.nombre;
+  if (anterior === n) return { estado, categoria: actual };
+  const base = clonarEstado(estado);
+  const cat = base.categorias.find((c) => c.id === id);
+  cat.nombre = n;
+  (base.movimientos || []).forEach((m) => { if (m.categoria === anterior) m.categoria = n; });
+  (base.recurrentes || []).forEach((r) => { if (r.categoria === anterior) r.categoria = n; });
+  const pc = base.settings?.presupuestosCategoria;
+  if (pc && Object.prototype.hasOwnProperty.call(pc, anterior)) {
+    pc[n] = Number(pc[anterior] || 0) || 0;
+    delete pc[anterior];
+  }
+  return { estado: base, categoria: cat };
+}
+export function fusionarCategorias(actuales, importadas) {
+  const res = Array.isArray(actuales) ? actuales.slice() : [];
+  const ids = new Set(res.map((c) => c.id));
+  const nombres = new Set(res.map((c) => claveCategoria(c?.nombre)));
+  (Array.isArray(importadas) ? importadas : []).forEach((c) => {
+    if (!c || !c.id || !String(c.nombre || '').trim() || !['gasto', 'ingreso'].includes(c.tipo)) return;
+    const clave = claveCategoria(c.nombre);
+    if (ids.has(c.id) || nombres.has(clave)) return;
+    res.push({ ...c, nombre: String(c.nombre).trim(), activo: c.activo !== false });
+    ids.add(c.id);
+    nombres.add(clave);
+  });
+  return res;
 }
 export function guardarCategoria(estado, cat) {
   if (!cat || !cat.id) return;
@@ -128,14 +176,65 @@ export function monthlyAmount(r) {
   if (r.frecuencia === 'cada_x_dias') return monto * 30 / Math.max(1, Number(r.cadaXdias || 30));
   return monto * (FRECUENCIAS[r.frecuencia] ?? 1);
 }
-export function comprometidoMes(estado) {
-  // Si el fijo ya fue pagado este mes, se usa el monto real; si no, la estimación mensual.
-  // Así nunca se descuenta dos veces cuando hay auto-post o pago confirmado.
-  const mes = hoyISO().slice(0, 7);
+const FRECUENCIAS_MESES = { bimestral: 2, trimestral: 3, semestral: 6, anual: 12 };
+const FRECUENCIAS_MULTIPLES = new Set(['semanal', 'quincenal', 'cada_x_dias']);
+
+function mesDePagoFijo(r, anio, mes) {
+  const periodo = FRECUENCIAS_MESES[r.frecuencia];
+  if (!periodo) return true;
+  const base = String(r.creadoEn || hoyISO());
+  const [a0, m0] = base.split('-').map(Number);
+  const diff = (anio - a0) * 12 + (mes - (m0 || 1));
+  return ((diff % periodo) + periodo) % periodo === 0;
+}
+
+/** Días del mes en que vence un fijo, según su frecuencia (1..31, ordenados). */
+export function ocurrenciasFijoMes(r, anio, mes) {
+  const ultimo = new Date(anio, mes, 0).getDate();
+  const dia = r.diaPago === -1 ? ultimo : Math.min(Math.max(1, Number(r.diaPago || 1)), ultimo);
+  if (r.frecuencia === 'semanal') {
+    const objetivo = Number(r.diaPago) === 0 ? 7 : Math.min(Math.max(1, Number(r.diaPago || 1)), 7);
+    const dias = [];
+    for (let d = 1; d <= ultimo; d++) {
+      const js = new Date(anio, mes - 1, d).getDay();
+      if ((js === 0 ? 7 : js) === objetivo) dias.push(d);
+    }
+    return dias;
+  }
+  if (r.frecuencia === 'quincenal') {
+    const d1 = Math.min(Math.max(1, Number(r.diaPago || 1)), 15);
+    const d2 = d1 + 15;
+    return d2 <= ultimo ? [d1, d2] : [d1];
+  }
+  if (r.frecuencia === 'cada_x_dias') {
+    const paso = Math.max(1, Math.round(Number(r.cadaXdias || 30)));
+    const inicio = Math.min(Math.max(1, Number(r.diaPago || 1)), ultimo);
+    const dias = [];
+    for (let d = inicio; d <= ultimo; d += paso) dias.push(d);
+    return dias;
+  }
+  if (!mesDePagoFijo(r, anio, mes)) return [];
+  return [dia];
+}
+
+export function pagosFijoMes(estado, r, mes) {
+  return (estado.movimientos || []).filter((m) => m.recurrenteId === r.id && mesDe(m.fecha) === mes);
+}
+
+export function comprometidoMes(estado, mes = hoyISO().slice(0, 7)) {
+  // Compromiso efectivo del mes: si ya hay pago, se usa el monto real (sin doble descuento);
+  // si no, la estimación mensual. En frecuencias con varios pagos por mes (semanal,
+  // quincenal, cada X días) se toma el mayor entre lo estimado y lo ya pagado.
   return estado.recurrentes.filter((r) => r.activo && r.tipo !== 'ingreso')
     .reduce((a, r) => {
-      const pago = estado.movimientos.find((m) => m.recurrenteId === r.id && mesDe(m.fecha) === mes);
-      return a + (pago ? Number(pago.monto) : monthlyAmount(r));
+      const pagos = pagosFijoMes(estado, r, mes);
+      const esperado = monthlyAmount(r);
+      if (!pagos.length) return a + esperado;
+      if (FRECUENCIAS_MULTIPLES.has(r.frecuencia)) {
+        const sumaPagos = pagos.reduce((s2, m) => s2 + Number(m.monto || 0), 0);
+        return a + Math.max(esperado, sumaPagos);
+      }
+      return a + Number(pagos[pagos.length - 1].monto || 0);
     }, 0);
 }
 export function diaDePago(r, anio, mes) {
@@ -144,28 +243,36 @@ export function diaDePago(r, anio, mes) {
 }
 export function estadoFijoEnDia(estado, r, iso) {
   const [a, m, d] = iso.split('-').map(Number);
-  if (diaDePago(r, a, m) !== d) return null;
-  const pagado = estado.movimientos.some((mv) => mv.recurrenteId === r.id && mesDe(mv.fecha) === iso.slice(0, 7));
-  if (pagado) return 'pagado';
+  const dias = ocurrenciasFijoMes(r, a, m);
+  const idx = dias.indexOf(d);
+  if (idx < 0) return null;
+  const pagos = pagosFijoMes(estado, r, iso.slice(0, 7)).length;
+  if (pagos > idx) return 'pagado';
   return iso < hoyISO() ? 'vencido' : 'proximo';
 }
 
 export function autoPostFijos(estado) {
-  const mes = hoyISO().slice(0, 7);
+  const hoy = hoyISO();
+  const mes = hoy.slice(0, 7);
+  const [anio, mesNum] = mes.split('-').map(Number);
+  const diaHoy = Number(hoy.slice(8, 10));
   let cambios = 0;
   estado.recurrentes.filter((r) => r.activo && r.autoPost && r.tipo !== 'variable')
     .forEach((r) => {
-      const ya = estado.movimientos.some((m) => m.recurrenteId === r.id && mesDe(m.fecha) === mes);
-      if (ya) return;
-      const dia = diaDePago(r, Number(mes.slice(0, 4)), Number(mes.slice(5, 7)));
-      if (dia > Number(hoyISO().slice(8, 10))) return;
-      estado.movimientos.push({
-        id: uuid(), tipo: r.tipo === 'ingreso' ? 'ingreso' : 'gasto',
-        monto: Math.round(Number(r.monto)), fecha: `${mes}-${String(dia).padStart(2, '0')}`,
-        comercio: r.comercio || r.nombre, categoria: r.categoria, notas: 'Auto-post de fijo',
-        origen: 'recurrente', recurrenteId: r.id, confianza: 'confirmado',
-      });
-      cambios++;
+      const dias = ocurrenciasFijoMes(r, anio, mesNum).filter((d) => d <= diaHoy);
+      if (!dias.length) return;
+      const pagos = pagosFijoMes(estado, r, mes).length;
+      // Auto-post idempotente: una sola vez por vencimiento del mes.
+      for (let k = pagos; k < dias.length; k++) {
+        const dia = dias[k];
+        estado.movimientos.push({
+          id: uuid(), tipo: r.tipo === 'ingreso' ? 'ingreso' : 'gasto',
+          monto: Math.round(Number(r.monto)), fecha: `${mes}-${String(dia).padStart(2, '0')}`,
+          comercio: r.comercio || r.nombre, categoria: r.categoria, notas: 'Auto-post de fijo',
+          origen: 'recurrente', recurrenteId: r.id, confianza: 'confirmado',
+        });
+        cambios++;
+      }
     });
   return cambios;
 }
@@ -223,9 +330,21 @@ export function reservaTotal(estado) {
     .reduce((acc, m) => acc + saldoMeta(estado, m.id), 0);
 }
 
+/**
+ * Presupuesto efectivo del mes: el configurado en Ajustes; si está en 0,
+ * se usa el ingreso mensual configurado o los ingresos registrados en el mes.
+ */
+export function presupuestoMensual(estado, mes = hoyISO().slice(0, 7)) {
+  const p = Number(estado.settings?.presupuesto || 0);
+  if (p > 0) return p;
+  const configurado = Number(estado.settings?.ingresoMensual || 0);
+  const delMes = sumaTipo(movsDelMes(estado, mes), 'ingreso');
+  return Math.max(configurado, delMes);
+}
+
 export function disponibleActual(estado, mes = hoyISO().slice(0, 7)) {
-  const presupuesto = Number(estado.settings?.presupuesto || 0);
-  const comprometido = comprometidoMes(estado);
+  const presupuesto = presupuestoMensual(estado, mes);
+  const comprometido = comprometidoMes(estado, mes);
   const gastosVariables = sumaTipo(movsDelMes(estado, mes).filter((m) => !m.recurrenteId), 'gasto');
   return presupuesto - comprometido - gastosVariables;
 }
@@ -281,6 +400,7 @@ export function crearMeta(estado, datos) {
   const montoInicial = datos.montoInicial === '' || datos.montoInicial == null ? 0 : Number(datos.montoInicial);
   if (montoInicial !== 0 && !esEnteroPositivo(montoInicial)) return { error: 'El monto inicial debe ser un entero mayor a cero.' };
   const ahora = hoyISO();
+  const sello = new Date().toISOString();
   const meta = {
     id: uuid(), nombre, objetivo,
     modo: datos.modo,
@@ -289,14 +409,14 @@ export function crearMeta(estado, datos) {
     fechaObjetivo: datos.fechaObjetivo || null,
     descripcion: String(datos.descripcion || '').trim(),
     estado: 'activa',
-    creadoEn: ahora,
+    creadoEn: sello,
     actualizadoEn: ahora,
   };
   base.metasAhorro.push(meta);
   if (montoInicial > 0) {
     base.operacionesAhorro.push({
       id: uuid(), metaId: meta.id, tipo: 'aporte', monto: Math.round(montoInicial),
-      fecha: datos.fechaInicial || ahora, descripcion: 'Aporte inicial', creadoEn: ahora,
+      fecha: datos.fechaInicial || ahora, descripcion: 'Aporte inicial', creadoEn: sello,
     });
   }
   if (meta.modo === 'reservado' && excesoReserva(base) > 0) {
@@ -324,7 +444,7 @@ export function registrarOperacion(estado, datos) {
   const op = {
     id: uuid(), metaId: meta.id, tipo: datos.tipo, monto: Math.round(monto),
     fecha: datos.fecha || hoyISO(), descripcion: String(datos.descripcion || '').trim(),
-    creadoEn: hoyISO(),
+    creadoEn: new Date().toISOString(),
   };
   if (datos.esResolucion) op.esResolucion = true;
   if (datos.referencia) op.referencia = datos.referencia;
@@ -355,8 +475,9 @@ export function transferirAhorro(estado, datos) {
   const referencia = datos.referencia || `transfer-${uuid()}`;
   const fecha = datos.fecha || hoyISO();
   const ahora = hoyISO();
-  const retiro = { id: uuid(), metaId: origen.id, tipo: 'retiro', monto: Math.round(monto), fecha, descripcion: String(datos.descripcion || 'Transferencia de ahorro'), creadoEn: ahora, referencia };
-  const aporte = { id: uuid(), metaId: destino.id, tipo: 'aporte', monto: Math.round(monto), fecha, descripcion: String(datos.descripcion || 'Transferencia de ahorro'), creadoEn: ahora, referencia };
+  const sello = new Date().toISOString();
+  const retiro = { id: uuid(), metaId: origen.id, tipo: 'retiro', monto: Math.round(monto), fecha, descripcion: String(datos.descripcion || 'Transferencia de ahorro'), creadoEn: sello, referencia };
+  const aporte = { id: uuid(), metaId: destino.id, tipo: 'aporte', monto: Math.round(monto), fecha, descripcion: String(datos.descripcion || 'Transferencia de ahorro'), creadoEn: sello, referencia };
   if (esResolucion) { retiro.esResolucion = true; aporte.esResolucion = true; }
   base.operacionesAhorro.push(retiro, aporte);
   origen.actualizadoEn = ahora;
@@ -384,7 +505,7 @@ export function convertirModoMeta(estado, datos) {
   }
   const evento = {
     id: uuid(), metaId: meta.id, modoAnterior, modoNuevo,
-    saldoAfectado, fecha: datos.fecha || hoyISO(),
+    saldoAfectado, fecha: datos.fecha || hoyISO(), creadoEn: new Date().toISOString(),
     descripcion: String(datos.descripcion || (modoNuevo === 'reservado' ? 'Conversión a reservado' : 'Conversión a seguimiento')),
   };
   base.eventosAhorro.push(evento);
@@ -428,20 +549,120 @@ export function liberarSaldoParaArchivar(estado, metaId, fecha = hoyISO()) {
   if (saldo <= 0) return { error: 'La meta no tiene saldo reservado para liberar.' };
   const op = {
     id: uuid(), metaId: meta.id, tipo: 'retiro', monto: Math.round(saldo),
-    fecha, descripcion: 'Resolución de saldo para archivar', creadoEn: fecha, esResolucion: true,
+    fecha, descripcion: 'Resolución de saldo para archivar', creadoEn: new Date().toISOString(), esResolucion: true,
   };
   base.operacionesAhorro.push(op);
   meta.actualizadoEn = fecha;
   return { estado: base, operacion: op };
 }
 
+// --- Validación de datos importados ---
+const ORIGENES_MOV = new Set(['manual', 'ticket', 'recurrente']);
+const CONFIANZAS_MOV = new Set(['confirmado', 'revisado']);
+const TIPOS_RECURRENTE = new Set(['fijo', 'variable', 'suscripcion', 'ingreso']);
+const FRECUENCIAS_VALIDAS = new Set([...Object.keys(FRECUENCIAS), 'cada_x_dias']);
+const MODOS_META = new Set(['seguimiento', 'reservado']);
+const ESTADOS_META = new Set(['activa', 'pausada', 'completada', 'archivada']);
+
+export function fechaISOValida(iso) {
+  if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const [a, m, d] = iso.split('-').map(Number);
+  const dt = new Date(a, m - 1, d);
+  return dt.getFullYear() === a && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+export function validarMovimientoImportado(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+  if (typeof m.id !== 'string' || !m.id.trim()) return null;
+  const monto = Number(m.monto);
+  if (!Number.isInteger(monto) || monto <= 0) return null;
+  if (m.tipo !== 'gasto' && m.tipo !== 'ingreso') return null;
+  if (!fechaISOValida(m.fecha)) return null;
+  if (m.origen !== undefined && !ORIGENES_MOV.has(m.origen)) return null;
+  if (m.confianza !== undefined && !CONFIANZAS_MOV.has(m.confianza)) return null;
+  if (m.categoria !== undefined && (typeof m.categoria !== 'string' || !m.categoria.trim())) return null;
+  if (m.comercio !== undefined && typeof m.comercio !== 'string') return null;
+  return {
+    ...m,
+    id: m.id.trim(),
+    monto: Math.round(monto),
+    origen: m.origen || 'manual',
+    confianza: m.confianza || 'confirmado',
+    comercio: typeof m.comercio === 'string' ? m.comercio.trim() : '',
+    categoria: typeof m.categoria === 'string' && m.categoria.trim() ? m.categoria.trim() : 'Otro',
+    notas: typeof m.notas === 'string' ? m.notas : '',
+  };
+}
+
+export function validarRecurrenteImportado(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  if (typeof r.id !== 'string' || !r.id.trim()) return null;
+  const nombre = typeof r.nombre === 'string' ? r.nombre.trim() : '';
+  if (!nombre) return null;
+  const monto = Number(r.monto);
+  if (!Number.isInteger(monto) || monto <= 0) return null;
+  if (!TIPOS_RECURRENTE.has(r.tipo)) return null;
+  if (!FRECUENCIAS_VALIDAS.has(r.frecuencia)) return null;
+  const diaPago = Number(r.diaPago);
+  if (!Number.isInteger(diaPago)) return null;
+  if (r.frecuencia === 'semanal' && (diaPago < 1 || diaPago > 7)) return null;
+  if (r.frecuencia === 'quincenal' && (diaPago < 1 || diaPago > 15)) return null;
+  if (r.frecuencia === 'cada_x_dias') {
+    const cada = Number(r.cadaXdias);
+    if (!Number.isInteger(cada) || cada < 1 || diaPago < 1 || diaPago > 31) return null;
+  } else if (!(diaPago === -1 || (diaPago >= 1 && diaPago <= 31))) {
+    return null;
+  }
+  return {
+    ...r,
+    id: r.id.trim(),
+    nombre,
+    monto: Math.round(monto),
+    diaPago,
+    categoria: typeof r.categoria === 'string' && r.categoria.trim() ? r.categoria.trim() : 'Otro',
+    comercio: typeof r.comercio === 'string' ? r.comercio.trim() : '',
+    notas: typeof r.notas === 'string' ? r.notas : '',
+    activo: r.activo !== false,
+    autoPost: !!r.autoPost,
+  };
+}
+
+function metaImportadaValida(m) {
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !m.id.trim()) return false;
+  if (typeof m.nombre !== 'string' || !m.nombre.trim()) return false;
+  const objetivo = Number(m.objetivo);
+  if (!Number.isInteger(objetivo) || objetivo <= 0) return false;
+  return MODOS_META.has(m.modo) && ESTADOS_META.has(m.estado);
+}
+
+function operacionImportadaValida(o) {
+  if (!o || typeof o !== 'object' || typeof o.id !== 'string' || !o.id.trim()) return false;
+  if (typeof o.metaId !== 'string' || !o.metaId.trim()) return false;
+  if (o.tipo !== 'aporte' && o.tipo !== 'retiro') return false;
+  const monto = Number(o.monto);
+  if (!Number.isInteger(monto) || monto <= 0) return false;
+  return fechaISOValida(o.fecha);
+}
+
+function eventoImportadoValido(e) {
+  if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !e.id.trim()) return false;
+  if (typeof e.metaId !== 'string' || !e.metaId.trim()) return false;
+  if (!MODOS_META.has(e.modoAnterior) || !MODOS_META.has(e.modoNuevo)) return false;
+  return Number.isFinite(Number(e.saldoAfectado)) && Number(e.saldoAfectado) >= 0;
+}
+
 export function validarImportacionAhorros(datos, estadoActual) {
-  const metas = Array.isArray(datos?.metasAhorro) ? datos.metasAhorro : [];
-  const ops = Array.isArray(datos?.operacionesAhorro) ? datos.operacionesAhorro : [];
-  const eventos = Array.isArray(datos?.eventosAhorro) ? datos.eventosAhorro : [];
+  const rawMetas = Array.isArray(datos?.metasAhorro) ? datos.metasAhorro : [];
+  const rawOps = Array.isArray(datos?.operacionesAhorro) ? datos.operacionesAhorro : [];
+  const rawEventos = Array.isArray(datos?.eventosAhorro) ? datos.eventosAhorro : [];
+  const metas = rawMetas.filter(metaImportadaValida);
+  const ops = rawOps.filter(operacionImportadaValida);
+  const eventos = rawEventos.filter(eventoImportadoValido);
+  const invalidosAhorro = (rawMetas.length - metas.length) + (rawOps.length - ops.length) + (rawEventos.length - eventos.length);
   const idsMetas = new Set([...(estadoActual.metasAhorro || []).map((m) => m.id), ...metas.map((m) => m.id)]);
   const huerfanas = ops.filter((o) => !idsMetas.has(o.metaId));
   // consistencia de transferencias: si una op tiene referencia, su par debe existir
+  // en metas distintas, con un retiro y un aporte del mismo monto.
   const porRef = new Map();
   for (const o of ops) {
     if (!o?.referencia) continue;
@@ -453,15 +674,16 @@ export function validarImportacionAhorros(datos, estadoActual) {
     if (grupo.length !== 2) { transferenciasRotas.push(ref); continue; }
     const tipos = grupo.map((x) => x.tipo).sort().join(',');
     const montos = new Set(grupo.map((x) => Number(x.monto)));
-    if (tipos !== 'aporte,retiro' || montos.size !== 1) transferenciasRotas.push(ref);
+    const metasDistintas = grupo[0].metaId !== grupo[1].metaId;
+    if (tipos !== 'aporte,retiro' || montos.size !== 1 || !metasDistintas) transferenciasRotas.push(ref);
   }
-  return { metas, ops, eventos, huerfanas, transferenciasRotas };
+  return { metas, ops, eventos, huerfanas, transferenciasRotas, invalidosAhorro };
 }
 
 export function fusionarAhorros(estadoActual, datos) {
   const base = clonarEstado(estadoActual);
   asegurarColecciones(base);
-  const { metas, ops, eventos, huerfanas, transferenciasRotas } = validarImportacionAhorros(datos, base);
+  const { metas, ops, eventos, huerfanas, transferenciasRotas, invalidosAhorro } = validarImportacionAhorros(datos, base);
   const metasIds = new Set(base.metasAhorro.map((m) => m.id));
   const opsIds = new Set(base.operacionesAhorro.map((o) => o.id));
   const evIds = new Set(base.eventosAhorro.map((e) => e.id));
@@ -477,6 +699,6 @@ export function fusionarAhorros(estadoActual, datos) {
   }
   opsImportables.forEach((o) => { base.operacionesAhorro.push(o); });
   eventos.forEach((e) => { if (e && e.id && !evIds.has(e.id) && idsMetasFinal.has(e.metaId)) { base.eventosAhorro.push(e); evIds.add(e.id); } });
-  return { estado: base, huerfanas, transferenciasRotas };
+  return { estado: base, huerfanas, transferenciasRotas, invalidosAhorro };
 }
 
