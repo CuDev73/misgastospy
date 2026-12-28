@@ -457,19 +457,25 @@ export async function procesarTicket(imagen, onProgreso = () => {}) {
     const { items, suma } = extraerItems(lineas);
     const iva = detectarIva(lineas);
     const total = detectarTotal(lineas);
-    const { sumaEsperada, modoIva, coherente } = evaluarCoherenciaTicket({ suma, iva, total });
-    return {
-      texto,
-      comercio: detectarComercio(lineas),
-      fecha: detectarFecha(texto),
-      total,
-      items,
-      iva,
-      sumaCalculada: suma,
-      sumaEsperada,
-      modoIva,
-      coherente,
-    };
+  // Si el OCR no está seguro, forzamos al usuario a verificar
+  const VALOR_MIN_CONFIANZA = 0.85;
+  const coherente = sumaEsperada !== null && Math.abs(sumaEsperada - (total || 0)) <= tol;
+  
+  // Si no hay coherencia o el texto parece tener caracteres ilegibles, forzamos revisión
+  const tieneCaracteresRaros = /[S$O0lI|]{3,}/i.test(texto); // Ejemplo de heurística
+  
+  return {
+    texto,
+    comercio: detectarComercio(lineas),
+    fecha: detectarFecha(texto),
+    total,
+    items,
+    iva,
+    sumaCalculada: suma,
+    sumaEsperada,
+    modoIva,
+    coherente: coherente && !tieneCaracteresRaros,
+  };
   } finally {
     await worker.terminate();
   }
