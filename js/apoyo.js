@@ -12,8 +12,14 @@ import { $, esc, aviso } from './ui.js';
  * muestran un botón/enlace para abrir la página externa.
  */
 export const APOYO = {
-  mensaje: 'Mis gastos es gratuito, sin cuentas ni anuncios. Si te sirve, podés colaborar para mantener el proyecto.',
-  medios: [],
+  mensaje: 'Mis gastos es gratuito y sin publicidad. Si te sirve, podés colaborar transfiriendo directamente al proyecto.',
+  medios: [
+    {
+      titulo: 'Transferencia Bancaria (Banco Familiar)',
+      dato: '813467643',
+      nota: 'Titular: Jhoan Ramirez | Ced: 7007909'
+    }
+  ],
 };
 
 export function renderApoyo() {
