@@ -17,32 +17,94 @@ function cargarTesseract() {
   return cargando;
 }
 
+/**
+ * Convierte texto numérico a número respetando el formato paraguayo:
+ * punto para miles y coma para decimales (50.000,00 -> 50000; 14.300 -> 14300).
+ */
 export function aNumero(s) {
+  let t = String(s ?? '').replace(/Gs\.?|₲/gi, '').replace(/\s/g, '').replace(/[^\d.,-]/g, '');
+  if (!t) return null;
+  const signo = t.startsWith('-') ? -1 : 1;
+  t = t.replace(/-/g, '');
+  if (!t) return null;
+  if (t.includes(',') && t.includes('.')) {
+    if (t.lastIndexOf(',') > t.lastIndexOf('.')) t = t.replace(/\./g, '').replace(',', '.');
+    else t = t.replace(/,/g, '');
+  } else if (t.includes(',')) {
+    if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+    else if (/,\d{1,2}$/.test(t)) t = t.replace(',', '.');
+    else t = t.replace(/,/g, '');
+  } else if (t.includes('.')) {
+    if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  }
+  const n = Number(t);
+  if (!Number.isFinite(n)) return null;
+  return n * signo;
+}
+
+// Cantidades con decimales (10,234 L -> 10.234): la coma siempre es decimal.
+function aNumeroCantidad(s) {
   let t = String(s || '').replace(/\s/g, '');
-  // En Paraguay el punto suele separar miles: 1.200.000 -> 1200000
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
-  else t = t.replace(',', '.');
+  if (t.includes(',') && t.includes('.')) {
+    if (t.lastIndexOf(',') > t.lastIndexOf('.')) t = t.replace(/\./g, '').replace(',', '.');
+    else t = t.replace(/,/g, '');
+  } else if (t.includes(',')) t = t.replace(',', '.');
   const n = Number(t.replace(/[^\d.]/g, ''));
   return Number.isFinite(n) ? n : null;
 }
+
+const RX_MONTO = /(Gs\.?\s*)?(?<![\d.,/-])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)(?![\d.,/-])/gi;
+
+/**
+ * Extrae importes de una línea o texto. Descarta códigos de barras (números
+ * largos sin separadores de miles), RUC, fechas y teléfonos.
+ */
 export function buscarMontos(texto) {
-  return [...String(texto).matchAll(/Gs\.?\s*([\d.,]+)|(?<![\d.,/-])([\d]{1,3}(?:\.\d{3})+|\d{3,})(?![\d.,/-])/gi)]
-    .map((m) => aNumero(m[1] || m[2]))
-    .filter((n) => n != null && n >= 100);
+  const out = [];
+  for (const m of String(texto ?? '').matchAll(RX_MONTO)) {
+    const tieneGs = !!m[1];
+    const raw = m[2];
+    const digitos = raw.replace(/\D/g, '');
+    // Código de barras / código interno: 9 o más dígitos corridos sin Gs. ni separadores.
+    if (!tieneGs && digitos.length >= 9 && !raw.includes('.') && !raw.includes(',')) continue;
+    // Timbrado / código de 8 dígitos corrido (sin decimales ni Gs.) es demasiado grande para un ítem común.
+    const n = aNumero(raw);
+    if (n != null && n >= 100) out.push(n);
+  }
+  return out;
 }
+
+const RE_TOTAL_PROHIBIDO = /sub\s*-?\s*total|\btotal\s+(?:de\s+)?(?:iva|impuestos?|art[ií]culos?|[ií]tems?|items?|productos?|unidades?|ahorro|descuentos?|exentas?|gravadas?)|^\s*(?:pago|pagado|recibido|vuelto|cambio|efectivo|tarjeta|entrega)\b/i;
+const RE_TOTAL_FUERTE = /total\s*(?:a\s*pagar|general|final|compra|factura|neto)|importe\s*(?:total\s*)?a\s*pagar|neto\s*a\s*pagar|\ba\s+pagar\b/i;
+const RE_TOTAL_DEBIL = /\btotal\b/i;
+
 export function detectarTotal(lineas) {
-  const clave = /(total|importe\s*a\s*pagar|a\s*pagar|neto\s*a\s*pagar|total\s*factura)/i;
-  for (let i = lineas.length - 1; i >= 0; i--) {
-    if (clave.test(lineas[i])) {
-      const nums = buscarMontos(lineas[i]);
-      if (nums.length) return Math.max(...nums);
-      for (let j = i + 1; j <= Math.min(i + 3, lineas.length - 1); j++) {
-        const n = buscarMontos(lineas[j]);
-        if (n.length) return Math.max(...n);
+  const lista = (lineas || []).map((l) => String(l));
+  let mejor = null;
+  for (let i = lista.length - 1; i >= 0; i--) {
+    const l = lista[i];
+    if (RE_TOTAL_PROHIBIDO.test(l)) continue;
+    const fuerte = RE_TOTAL_FUERTE.test(l);
+    if (!fuerte && !RE_TOTAL_DEBIL.test(l)) continue;
+    let nums = buscarMontos(l);
+    if (!nums.length) {
+      // El importe puede estar en la línea siguiente (etiqueta sola).
+      for (let j = i + 1; j <= Math.min(i + 2, lista.length - 1); j++) {
+        if (RE_TOTAL_PROHIBIDO.test(lista[j])) continue;
+        const n2 = buscarMontos(lista[j]);
+        if (n2.length) { nums = n2; break; }
       }
     }
+    if (!nums.length) continue;
+    const score = fuerte ? 3 : 2;
+    const valor = nums[nums.length - 1];
+    if (!mejor || score > mejor.score) mejor = { valor, score, i };
+    // Al iterar de abajo hacia arriba, a igual score nos quedamos con el primero (el más bajo).
   }
-  const todos = buscarMontos(lineas.join('\n'));
+  if (mejor) return mejor.valor;
+  // Reserva: mayor importe que no parezca código ni pago.
+  const permitidas = lista.filter((l) => !RE_TOTAL_PROHIBIDO.test(l) && !/vuelto|recibido|cambio|efectivo|tarjeta|descuento/i.test(l));
+  const todos = buscarMontos(permitidas.join('\n'));
   return todos.length ? Math.max(...todos) : null;
 }
 
@@ -63,17 +125,27 @@ function fechaEnLinea(linea) {
   if (m) return fechaValida(Number(m[3]), Number(m[2]), Number(m[1]));
   return null;
 }
+function fechaCercaDeClave(linea) {
+  const m = String(linea).match(/(fecha(?:\s+de)?\s*(?:emisi[oó]n|factura|ticket|compra)?|emisi[oó]n|emitid[oa])/i);
+  if (!m) return null;
+  const tras = fechaEnLinea(linea.slice(m.index));
+  if (tras) return tras;
+  return fechaEnLinea(linea.slice(0, m.index));
+}
 export function detectarFecha(texto) {
   const lineas = String(texto || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const ignorar = /(timbrado|vigencia|vencimiento|vence|inicio\s+de\s+actividades)/i;
   const clave = /(fecha|emisi[oó]n|emitid[oa])/i;
-  for (let i = 0; i < lineas.length; i++) {
-    if (ignorar.test(lineas[i]) || !clave.test(lineas[i])) continue;
-    const f = fechaEnLinea(lineas[i]);
+  for (const l of lineas) {
+    if (!clave.test(l)) continue;
+    const f = fechaCercaDeClave(l);
     if (f) return f;
+  }
+  for (let i = 0; i < lineas.length; i++) {
+    if (!clave.test(lineas[i])) continue;
     if (i + 1 < lineas.length && !ignorar.test(lineas[i + 1])) {
-      const f2 = fechaEnLinea(lineas[i + 1]);
-      if (f2) return f2;
+      const f = fechaEnLinea(lineas[i + 1]);
+      if (f) return f;
     }
   }
   for (const l of lineas) {
@@ -84,60 +156,159 @@ export function detectarFecha(texto) {
   return null;
 }
 
-function detectarComercio(lineas) {
-  const ignorar = /^(ruc|timbrado|fecha|hora|cdc|factura|documento|cliente|total|subtotal|iva|imp|e-kuatia)/i;
-  for (const l of lineas.slice(0, 8)) {
-    const t = l.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 .,&-]/g, '').trim();
-    if (t.length >= 3 && !ignorar.test(t) && !/^\d+$/.test(t)) return t.slice(0, 60);
+export function detectarComercio(lineas) {
+  const ignorar = /(?:^|\s)(?:ruc|timbrado|fecha|hora|cdc|factura|documento|comprobante|cliente|total|subtotal|iva|imp|e-?kuatia|telefono|tel[eé]fono|tel\.?|direcci[oó]n|dir\.?|sucursal|suc\.?|casa\s+central|ticket|bienvenid[oa]|gracias|vuelva|www\.|https?:|@|cajero|caja|vendedor|pedido|mesa|nota\s+de|recibo|avda?\.?|calle|ruta|local)(?=\s|$|[.:])/i;
+  for (const raw of (lineas || []).slice(0, 10)) {
+    let t = String(raw).replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,&'-]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (t.length < 3 || t.length > 60) continue;
+    if (/^\d+$/.test(t)) continue;
+    if (ignorar.test(t)) continue;
+    const letras = (t.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g) || []).length;
+    const digitos = (t.match(/\d/g) || []).length;
+    if (letras < 3 || digitos > 8) continue;
+    t = t.replace(/^[\s.,&-]+|[\s,&-]+$/g, '');
+    if (t.length >= 3) return t.slice(0, 60);
   }
   return '';
 }
+
+/**
+ * IVA incluido en el precio (Paraguay). Devuelve el IVA total impreso:
+ * suma las tasas 5% y 10% si vienen desglosadas, o toma «TOTAL IVA».
+ */
 export function detectarIva(lineas) {
-  for (const l of lineas) {
-    if (/\biva\b/i.test(l)) {
-      const n = buscarMontos(l).filter((v) => v < 5000000);
-      if (n.length) return Math.min(...n);
+  let totalIva = null;
+  const porTasa = {};
+  for (const l of lineas || []) {
+    if (!/\biva\b/i.test(l)) continue;
+    const nums = buscarMontos(l);
+    if (!nums.length) continue;
+    const n = nums[nums.length - 1];
+    if (/total\s+(?:de\s+)?iva/i.test(l)) { totalIva = n; continue; }
+    const mTasa = l.match(/iva\s*(?:incluido\s*)?(\d{1,2})\s*%/i) || l.match(/\((\d{1,2})\s*%\)/);
+    if (mTasa) {
+      const tasa = Number(mTasa[1]);
+      if (tasa === 5 || tasa === 10) porTasa[tasa] = n;
+    } else {
+      porTasa.otro = n;
     }
   }
-  return 0;
+  if (totalIva != null) return totalIva;
+  const vals = Object.values(porTasa);
+  return vals.length ? vals.reduce((a, b) => a + b, 0) : 0;
 }
 
-const MULT = /(\d+(?:[.,]\d+)?)\s*[xX×]\s*(?:Gs\.?\s*)?([\d][\d.,]*)/;
+const MULT = /(\d+(?:[.,]\d+)?)\s*(?:kgs?|gr?|lt?s?|l|ml|un|u|und|pcs?)?\s*[xX×]\s*(?:Gs\.?\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d+)?)/i;
+
+const RE_METADATA = /(?:^|\s)(?:ruc|timbrado|cdc|fecha|hora|factura|documento|comprobante|e-?kuatia|cliente|direcci[oó]n|tel[eé]fono|tel\.?|cajero|caja|vendedor|ticket|bienvenid[oa]|gracias|vuelva|condici[oó]n|moneda|vendedor|pedido|mesa)(?=\s|$|[.:])/i;
+const RE_PAGO = /vuelto|recibido|cambio|efectivo|tarjeta|cheque|transferencia|pago\s+con|entrega|redondeo|ahorro|saldo\s+(?:anterior|a\s+favor)|pedido|mesa\b|cajero|caja\b|vendedor|cliente|direcci[oó]n|tel[eé]fono|whatsapp|instagram|www\.|https?:/i;
+const RE_RESUMEN = /(?:^|\s)(?:sub\s*-?\s*total|subtotal|total|iva|gravad[oa]s?|exent[oa]s?|liquidaci[oó]n)(?=\s|$|[.:(])/i;
+
+function limpiarDesc(l, mult) {
+  let d = String(l).replace(/Gs\.?\s*[\d.,]+/gi, ' ');
+  if (mult) d = d.replace(/(\d+(?:[.,]\d+)?)\s*(?:kgs?|gr?|lt?s?|l|ml|un|u|und|pcs?)?\s*[xX×]\s*(?:Gs\.?\s*)?[\d.,]+(?:\s+[\d.,]+)?/gi, ' ');
+  d = d.replace(/(?:^|\s)\d{6,}(?=\s|$)/g, ' ');
+  d = d.replace(/(?:^|\s)[\d.,]+(?=\s|$)/g, ' ');
+  return d.replace(/\s+/g, ' ').trim();
+}
 
 export function extraerItems(lineas) {
-  const saltar = /(total|subtotal|iva|descuento|ruc|timbrado|cdc|fecha|hora|factura|e-kuatia|cambio|efectivo|tarjeta|credito|debito|cliente|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})/i;
   const items = [];
   let suma = 0;
-  for (const l of lineas) {
-    if (saltar.test(l)) continue;
+  let pendiente = null;
+  for (const raw of lineas || []) {
+    const l = String(raw).replace(/\s+/g, ' ').trim();
+    if (!l) continue;
+
+    // Descuentos: restan del total (no son un producto).
+    if (/^(?:descuento|desc\.?|dcto)\b/i.test(l)) {
+      const nums = buscarMontos(l.replace(/-\s*(?=\d)/g, ' '));
+      if (nums.length) {
+        const val = Math.abs(nums[nums.length - 1]);
+        items.push(`Descuento — -${val}`);
+        suma -= val;
+      }
+      pendiente = null;
+      continue;
+    }
+    if (RE_METADATA.test(l) || RE_PAGO.test(l) || RE_RESUMEN.test(l)) { pendiente = null; continue; }
+    if (/cant(?:idad)?\s+.*(?:descrip|producto|precio)|descripci[oó]n.*precio|precio\s+unitario|importe\s+total/i.test(l)) { pendiente = null; continue; }
+
     const montos = buscarMontos(l);
     const mult = l.match(MULT);
-    let val = null;
     if (mult) {
-      const cant = aNumero(mult[1]);
+      const cant = aNumeroCantidad(mult[1]);
       const precio = aNumero(mult[2]);
       const esperado = cant != null && precio != null ? Math.round(cant * precio) : null;
       // "2 x 3.500 7.000": el último monto es el total impreso de la línea.
       // "2 x 3.500": sólo viene cantidad y precio unitario, se calcula el total.
+      let val = null;
       if (montos.length >= 2) val = montos[montos.length - 1];
       else if (esperado != null) val = esperado;
       else if (montos.length) val = montos[montos.length - 1];
-    } else if (montos.length) {
-      val = montos[montos.length - 1];
+      if (val == null) continue;
+      let desc = limpiarDesc(l, mult);
+      if (desc.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, '').length < 2) desc = pendiente || 'Ítem';
+      items.push(`${desc} — ${val}`);
+      suma += val;
+      pendiente = null;
+      continue;
     }
-    if (val == null) continue;
-    let desc = l.replace(/Gs\.?\s*[\d.,]+/gi, '');
-    if (mult) desc = desc.replace(/(\d+(?:[.,]\d+)?)\s*[xX×]\s*(?:Gs\.?\s*)?[\d.,]+(?:\s+[\d.,]+)?/g, ' ');
-    desc = desc.replace(/(?:^|\s)[\d.,]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
-    if (desc.length < 2) desc = 'Ítem';
-    items.push(`${desc} — ${val}`);
-    suma += val;
+    if (montos.length) {
+      const desc = limpiarDesc(l, null);
+      if (desc.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, '').length >= 2) {
+        const val = montos[montos.length - 1];
+        items.push(`${desc} — ${val}`);
+        suma += val;
+        pendiente = null;
+      }
+      // Línea con sólo números/código (p. ej. código de barras): se ignora.
+      continue;
+    }
+    // Línea sin montos: puede ser el nombre de un ítem que continúa en la línea siguiente.
+    const nombre = limpiarDesc(l, null);
+    if (nombre.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, '').length >= 2 && nombre.length <= 80) {
+      pendiente = nombre;
+    }
   }
   return { items, suma: items.length ? suma : null };
 }
 
 /**
- * Gris -> contraste (percentiles 2..98) -> binarización Otsu.
+ * Coherencia aritmética del ticket. En Paraguay los precios ya incluyen IVA,
+ * así que la suma de ítems debe coincidir con el total. Se acepta como
+ * compatibilidad el caso legado en que el total sume además el IVA aparte.
+ */
+export function evaluarCoherenciaTicket({ suma, iva, total }) {
+  if (suma == null || total == null) return { sumaEsperada: suma, modoIva: null, coherente: false };
+  const tol = Math.max(50, total * 0.01);
+  if (Math.abs(suma - total) <= tol) return { sumaEsperada: suma, modoIva: 'incluido', coherente: true };
+  if (iva > 0 && Math.abs(suma + iva - total) <= tol) return { sumaEsperada: suma + iva, modoIva: 'agregado', coherente: true };
+  return { sumaEsperada: suma, modoIva: 'incluido', coherente: false };
+}
+
+function otsuGlobal(gris, n) {
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) hist[gris[i]]++;
+  let sumaTotal = 0;
+  for (let v = 0; v < 256; v++) sumaTotal += v * hist[v];
+  let sumaB = 0, pesoB = 0, maxVar = -1, umbral = 127;
+  for (let v = 0; v < 256; v++) {
+    pesoB += hist[v];
+    if (!pesoB) continue;
+    const pesoF = n - pesoB;
+    if (!pesoF) break;
+    sumaB += v * hist[v];
+    const mB = sumaB / pesoB;
+    const mF = (sumaTotal - sumaB) / pesoF;
+    const varB = pesoB * pesoF * (mB - mF) * (mB - mF);
+    if (varB > maxVar) { maxVar = varB; umbral = v; }
+  }
+  return umbral;
+}
+
+/**
+ * Gris -> contraste (percentiles 2..98) -> binarización adaptativa local (Sauvola).
  * Recibe RGBA y devuelve RGBA en blanco/negro opaco. Pura para poder testearla.
  */
 export function preprocesarPixeles(data, ancho, alto) {
@@ -160,34 +331,55 @@ export function preprocesarPixeles(data, ancho, alto) {
   for (let v = 0; v < 256; v++) { acum += hist[v]; if (acum >= altoP) { max = v; break; } }
   if (max <= min) max = Math.min(255, min + 1);
   const estirado = new Uint8ClampedArray(n);
-  const hist2 = new Uint32Array(256);
   for (let i = 0; i < n; i++) {
-    const v = Math.max(0, Math.min(255, Math.round((gris[i] - min) * 255 / (max - min))));
-    estirado[i] = v;
-    hist2[v]++;
-  }
-  let sumaTotal = 0;
-  for (let v = 0; v < 256; v++) sumaTotal += v * hist2[v];
-  let sumaB = 0;
-  let pesoB = 0;
-  let maxVar = -1;
-  let umbral = 127;
-  for (let v = 0; v < 256; v++) {
-    pesoB += hist2[v];
-    if (!pesoB) continue;
-    const pesoF = n - pesoB;
-    if (!pesoF) break;
-    sumaB += v * hist2[v];
-    const mB = sumaB / pesoB;
-    const mF = (sumaTotal - sumaB) / pesoF;
-    const varB = pesoB * pesoF * (mB - mF) * (mB - mF);
-    if (varB > maxVar) { maxVar = varB; umbral = v; }
+    estirado[i] = Math.max(0, Math.min(255, Math.round((gris[i] - min) * 255 / (max - min))));
   }
   const out = new Uint8ClampedArray(data.length);
-  for (let i = 0; i < n; i++) {
-    const v = estirado[i] > umbral ? 255 : 0;
-    const j = i * 4;
-    out[j] = v; out[j + 1] = v; out[j + 2] = v; out[j + 3] = 255;
+  if (ancho < 16 || alto < 16) {
+    const u = otsuGlobal(estirado, n);
+    for (let i = 0; i < n; i++) {
+      const v = estirado[i] > u ? 255 : 0;
+      const j = i * 4;
+      out[j] = v; out[j + 1] = v; out[j + 2] = v; out[j + 3] = 255;
+    }
+    return out;
+  }
+  // Integrales para la media y desviación local (ventana ~ ancho/32, mínimo 17x17).
+  const W = ancho + 1;
+  const suma = new Float64Array(W * (alto + 1));
+  const suma2 = new Float64Array(W * (alto + 1));
+  for (let y = 1; y <= alto; y++) {
+    let rs = 0, rs2 = 0;
+    for (let x = 1; x <= ancho; x++) {
+      const v = estirado[(y - 1) * ancho + (x - 1)];
+      rs += v; rs2 += v * v;
+      const k = y * W + x;
+      suma[k] = suma[k - W] + rs;
+      suma2[k] = suma2[k - W] + rs2;
+    }
+  }
+  const r = Math.max(8, Math.round(Math.min(ancho, alto) / 32));
+  const kSauvola = 0.2;
+  const R = 128;
+  for (let y = 0; y < alto; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(alto - 1, y + r);
+    for (let x = 0; x < ancho; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(ancho - 1, x + r);
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      const a = (y1 + 1) * W + (x1 + 1);
+      const b = y0 * W + (x1 + 1);
+      const c = (y1 + 1) * W + x0;
+      const d = y0 * W + x0;
+      const sum = suma[a] - suma[b] - suma[c] + suma[d];
+      const sum2 = suma2[a] - suma2[b] - suma2[c] + suma2[d];
+      const mean = sum / area;
+      const variance = Math.max(0, sum2 / area - mean * mean);
+      const std = Math.sqrt(variance);
+      const umbral = mean * (1 + kSauvola * (std / R - 1));
+      const v = estirado[y * ancho + x] > umbral ? 255 : 0;
+      const j = (y * ancho + x) * 4;
+      out[j] = v; out[j + 1] = v; out[j + 2] = v; out[j + 3] = 255;
+    }
   }
   return out;
 }
@@ -197,7 +389,13 @@ async function cargarFuente(imagen) {
     return { fuente: imagen, ancho: imagen.width, alto: imagen.height, cerrar: () => {} };
   }
   if (typeof Blob !== 'undefined' && imagen instanceof Blob) {
-    const bmp = await createImageBitmap(imagen);
+    let bmp;
+    try {
+      // Respeta la orientación EXIF de las fotos de celular.
+      bmp = await createImageBitmap(imagen, { imageOrientation: 'from-image' });
+    } catch {
+      bmp = await createImageBitmap(imagen);
+    }
     return { fuente: bmp, ancho: bmp.width, alto: bmp.height, cerrar: () => bmp.close() };
   }
   if (typeof HTMLImageElement !== 'undefined' && imagen instanceof HTMLImageElement) {
@@ -248,22 +446,29 @@ export async function procesarTicket(imagen, onProgreso = () => {}) {
     },
   });
   try {
-    await worker.setParameters({ tessedit_pageseg_mode: T.PSM?.SINGLE_BLOCK ?? '6' });
+    await worker.setParameters({
+      tessedit_pageseg_mode: T.PSM?.SINGLE_BLOCK ?? '6',
+      preserve_interword_spaces: '1',
+    });
     const { data } = await worker.recognize(canvas);
     const texto = (data?.text || '').trim();
-    if (!texto) return { texto: '', items: [], sumaCalculada: null, total: null };
+    if (!texto) return { texto: '', items: [], sumaCalculada: null, total: null, iva: 0, sumaEsperada: null, modoIva: null };
     const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const { items, suma } = extraerItems(lineas);
     const iva = detectarIva(lineas);
+    const total = detectarTotal(lineas);
+    const { sumaEsperada, modoIva, coherente } = evaluarCoherenciaTicket({ suma, iva, total });
     return {
       texto,
       comercio: detectarComercio(lineas),
       fecha: detectarFecha(texto),
-      total: detectarTotal(lineas),
+      total,
       items,
       iva,
       sumaCalculada: suma,
-      sumaEsperada: suma != null ? suma + iva : null,
+      sumaEsperada,
+      modoIva,
+      coherente,
     };
   } finally {
     await worker.terminate();

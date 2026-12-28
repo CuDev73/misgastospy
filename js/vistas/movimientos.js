@@ -94,9 +94,10 @@ export function actualizarCoherenciaTicket(r, qr) {
   }
   if (esperada != null && totalOCR != null) {
     const ok = Math.abs(esperada - totalOCR) <= Math.max(50, totalOCR * 0.01);
+    const detalleIva = r.iva ? ` (IVA incluido: ${gs(r.iva)})` : '';
     el.textContent = ok
-      ? `La suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} coincide con el total. Confirmá igualmente los valores.`
-      : `Revisá: la suma de los ítems${r.iva ? ` + IVA (${gs(r.iva)})` : ''} (${gs(esperada)}) no da el total (${gs(totalOCR)}). Corregí antes de guardar.`;
+      ? `La suma de los ítems${detalleIva} coincide con el total. Confirmá igualmente los valores.`
+      : `Revisá: la suma de los ítems${detalleIva} (${gs(esperada)}) no da el total (${gs(totalOCR)}). Corregí antes de guardar.`;
     el.className = `texto-small ${ok ? 'texto-ok' : 'texto-warn'}`;
   } else {
     el.textContent = 'No se pudo comprobar la suma. Revisá el total antes de guardar.';

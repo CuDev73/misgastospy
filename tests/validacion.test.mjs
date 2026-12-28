@@ -1,44 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aNumero, buscarMontos, detectarTotal, detectarFecha, detectarIva, extraerItems, preprocesarPixeles } from '../js/ocr.js';
+import {
+  aNumero, buscarMontos, detectarTotal, detectarFecha, detectarIva,
+  extraerItems, evaluarCoherenciaTicket, preprocesarPixeles,
+} from '../js/ocr.js';
 
+// En Paraguay el precio de góndola ya incluye IVA: la suma de ítems debe dar el total.
 const TICKET_COHERENTE = [
   'SUPERSEIS',
   'RUC 80012345-7',
-  '12/12/2026',
+  'Fecha de emisión: 12/12/2026',
   'TOMATE 1KG        3.500',
   'SALSA DE TOMATE   4.500',
   'KETCHUP           5.000',
   'SUBTOTAL         13.000',
-  'IVA 10%           1.300',
-  'TOTAL            14.300',
+  'IVA 10% (incluido) 1.182',
+  'TOTAL            13.000',
 ].join('\n');
 
 const TICKET_CON_ERROR = [
   'EL REAL',
-  '25/12/2026',
+  'Fecha: 25/12/2026',
   'ARROZ 1KG        9.500',
   'LECHE 1L         3.200',
-  'IVA 10%          1.270',
+  'IVA 10%          1.155',
   'TOTAL           18.000',
 ].join('\n');
+
+function evaluar(texto) {
+  const lineas = texto.split('\n');
+  const { suma } = extraerItems(lineas);
+  const iva = detectarIva(lineas);
+  const total = detectarTotal(lineas);
+  const { sumaEsperada } = evaluarCoherenciaTicket({ suma, iva, total });
+  const ok = sumaEsperada != null && total != null && Math.abs(sumaEsperada - total) <= Math.max(50, total * 0.01);
+  return { esperada: sumaEsperada, total, ok };
+}
 
 test('aNumero interpreta miles con punto y decimales con coma', () => {
   assert.equal(aNumero('1.250.000'), 1250000);
   assert.equal(aNumero('14.300'), 14300);
   assert.equal(aNumero('3500'), 3500);
   assert.equal(aNumero('1.250,50'), 1250.5);
+  assert.equal(aNumero('50.000,00'), 50000);
 });
 
-test('buscarMontos extrae importes y descarta RUC', () => {
+test('buscarMontos extrae importes y descarta RUC y códigos de barras', () => {
   const montos = buscarMontos(TICKET_COHERENTE);
-  assert.ok(montos.includes(14300));
+  assert.ok(montos.includes(13000));
   assert.ok(montos.includes(3500));
+  assert.deepEqual(buscarMontos('7790001234567 TOMATE 3.500'), [3500]);
+  assert.deepEqual(buscarMontos('RUC 80012345-7'), []);
 });
 
-test('detectarTotal toma el importe junto a TOTAL', () => {
-  assert.equal(detectarTotal(TICKET_COHERENTE.split('\n')), 14300);
+test('detectarTotal toma el importe junto a TOTAL e ignora SUBTOTAL e IVA', () => {
+  assert.equal(detectarTotal(TICKET_COHERENTE.split('\n')), 13000);
   assert.equal(detectarTotal(TICKET_CON_ERROR.split('\n')), 18000);
+  assert.equal(detectarTotal(['SUBTOTAL 10.000', 'TOTAL IVA 909', 'TOTAL A PAGAR 10.000']), 10000);
 });
 
 test('detectarFecha convierte DD/MM/AAAA a ISO', () => {
@@ -50,22 +68,14 @@ test('extraerItems ignora subtotal, IVA y total; suma solo productos', () => {
   const { items, suma } = extraerItems(TICKET_COHERENTE.split('\n'));
   assert.equal(items.length, 3);
   assert.equal(suma, 13000);
-  assert.equal(detectarIva(TICKET_COHERENTE.split('\n')), 1300);
-  assert.equal(suma + detectarIva(TICKET_COHERENTE.split('\n')), 14300);
+  assert.equal(detectarIva(TICKET_COHERENTE.split('\n')), 1182);
+  // IVA incluido: no se vuelve a sumar.
+  assert.equal(suma, 13000);
 });
 
 test('validacion aritmetica marca coherencia y disonancia sin inventar montos', () => {
-  const evaluar = (texto) => {
-    const lineas = texto.split('\n');
-    const { suma } = extraerItems(lineas);
-    const iva = detectarIva(lineas);
-    const esperada = suma == null ? null : suma + iva;
-    const total = detectarTotal(lineas);
-    const ok = esperada != null && total != null && Math.abs(esperada - total) <= Math.max(50, total * 0.01);
-    return { esperada, total, ok };
-  };
-  assert.deepEqual(evaluar(TICKET_COHERENTE), { esperada: 14300, total: 14300, ok: true });
-  assert.deepEqual(evaluar(TICKET_CON_ERROR), { esperada: 13970, total: 18000, ok: false });
+  assert.deepEqual(evaluar(TICKET_COHERENTE), { esperada: 13000, total: 13000, ok: true });
+  assert.deepEqual(evaluar(TICKET_CON_ERROR), { esperada: 12700, total: 18000, ok: false });
 });
 
 test('extraerItems toma el ultimo monto de la linea y reconoce cant x precio', () => {
@@ -95,6 +105,7 @@ test('detectarFecha prefiere la fecha de emision e ignora timbrado y vigencia', 
   assert.equal(detectarFecha('Timbrado 01/02/2020\nVigencia 31/12/2030\n15/03/2024'), '2024-03-15');
   assert.equal(detectarFecha('Emisión\n05/04/2025'), '2025-04-05');
   assert.equal(detectarFecha('Timbrado 12345678\nVigencia 31/12/2030'), null);
+  assert.equal(detectarFecha('Timbrado 12345678 Fecha de emisión 02/03/2026'), '2026-03-02');
 });
 
 test('preprocesarPixeles pasa a gris, estira contraste y binariza', () => {

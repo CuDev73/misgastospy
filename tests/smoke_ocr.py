@@ -27,7 +27,7 @@ with sync_playwright() as p:
           setParameters: async (p) => { params = p; },
           recognize: async (img) => {
             dims = { w: img.width, h: img.height, esCanvas: img instanceof HTMLCanvasElement };
-            return { data: { text: 'SUPERSEIS\\nFecha emisión: 12/12/2026\\nTOMATE 3.500\\n2 x 1.000 2.000\\nIVA 10% 550\\nTOTAL 6.050' } };
+            return { data: { text: 'SUPERSEIS S.A.\\nRUC: 80012345-7\\nTimbrado 12345678 Fecha de emisión: 12/12/2026\\n7790001234567 TOMATE 1KG 3.500\\nCOCA COLA 2L\\n2 x 1.000 2.000\\nIVA 10% (incluido) 500\\nTOTAL A PAGAR 5.500\\nEFECTIVO 10.000\\nVUELTO 4.500' } };
           },
           terminate: async () => {},
         }),
@@ -36,16 +36,20 @@ with sync_playwright() as p:
       const r = await procesarTicket(c, () => {});
       return { params, dims, r };
     }""")
-    assert res["params"] == {"tessedit_pageseg_mode": "6"}, res["params"]
+    assert res["params"]["tessedit_pageseg_mode"] == "6", res["params"]
+    assert res["params"]["preserve_interword_spaces"] == "1", res["params"]
     assert res["dims"] == {"w": 1600, "h": 1200, "esCanvas": True}, res["dims"]
     r = res["r"]
+    assert r["comercio"] == "SUPERSEIS S.A.", r["comercio"]
     assert r["fecha"] == "2026-12-12", r["fecha"]
-    assert r["total"] == 6050, r["total"]
-    assert r["iva"] == 550, r["iva"]
+    assert r["total"] == 5500, r["total"]
+    assert r["iva"] == 500, r["iva"]
     assert r["sumaCalculada"] == 5500, r["sumaCalculada"]
-    assert r["sumaEsperada"] == 6050, r["sumaEsperada"]
-    assert r["items"] == ["TOMATE — 3500", "Ítem — 2000"], r["items"]
-    print("OK OCR: canvas 800->1600, binarizado, psm 6, items cant x precio, fecha emision, IVA y total")
+    # IVA incluido en Paraguay: la suma de ítems ya contiene el IVA.
+    assert r["sumaEsperada"] == 5500, r["sumaEsperada"]
+    assert r["modoIva"] == "incluido", r["modoIva"]
+    assert r["items"] == ["TOMATE 1KG — 3500", "COCA COLA 2L — 2000"], r["items"]
+    print("OK OCR: canvas 800->1600, binarizado adaptativo, items 2 lineas, total a pagar, IVA incluido")
 
     print("ERRORES DE CONSOLA:", errores if errores else "ninguno")
     assert not errores, errores
