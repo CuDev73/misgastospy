@@ -15,10 +15,10 @@
   --texto-3: #7a7a7a;
   --borde: rgba(0, 0, 0, 0.16);
   --borde-fuerte: rgba(0, 0, 0, 0.32);
-  --radio: 6px;
-  --radio-sm: 4px;
-  --radio-tarjeta: 14px;
-  --radio-pill: 999px;
+  --radio: 0px;
+  --radio-sm: 0px;
+  --radio-tarjeta: 0px;
+  --radio-pill: 0px;
 
   /* Semánticos */
   --ok: #3B6D11;

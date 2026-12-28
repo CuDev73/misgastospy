@@ -1,4 +1,4 @@
-import { $, esc, gs } from '../ui.js';
+import { $, esc, gs, etiquetaAviso } from '../ui.js';
 import { app } from '../estado.js';
 import {
   hoyISO, nombreMes, sumaTipo, movsDelMes, comprometidoMes,
@@ -12,7 +12,22 @@ export function etiquetaDiaFijo(r) {
   return 'Día de pago (1–31, -1 = último)';
 }
 
+export function actualizarBotonAvisos() {
+  const btn = $('activar-avisos');
+  if (!btn) return;
+  if (typeof Notification === 'undefined') {
+    btn.textContent = 'Avisos no disponibles';
+    btn.disabled = true;
+    return;
+  }
+  btn.disabled = false;
+  if (Notification.permission === 'granted') btn.textContent = 'Recordatorios activados';
+  else if (Notification.permission === 'denied') btn.textContent = 'Avisos bloqueados';
+  else btn.textContent = 'Activar recordatorios';
+}
+
 export function renderFijos() {
+  actualizarBotonAvisos();
   const estado = app.estado;
   const mes = hoyISO().slice(0, 7);
   const [anio, mesNum] = mes.split('-').map(Number);
@@ -55,6 +70,7 @@ export function renderFijos() {
         <div class="fijo-info">
           <div class="fijo-nombre">${esc(r.nombre)}</div>
           <div class="fijo-sub ${grupoClase}">${esc(info.texto)}</div>
+          <div class="fijo-meta">${esc(r.categoria || 'Otro')}${r.tipo === 'ingreso' ? '' : ` · Aviso: ${esc(etiquetaAviso(r.avisoDias ?? 1))}`}</div>
         </div>
         <div class="fijo-der">
           <div class="fijo-monto">${signo}${gs(r.monto)}</div>

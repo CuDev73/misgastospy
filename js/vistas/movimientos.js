@@ -1,6 +1,6 @@
-import { $, esc, gs, aviso, tablaHtml } from '../ui.js';
+import { $, esc, gs, aviso, tablaHtml, ponerMonto } from '../ui.js';
 import { app } from '../estado.js';
-import { FRECUENCIAS, hoyISO, sugerirCategoria, obtenerCategorias } from '../calculos.js';
+import { FRECUENCIAS, hoyISO, sugerirCategoria, obtenerCategorias, todasCategorias } from '../calculos.js';
 import { iniciarEscanerQR, parsearQRKuDE } from '../qr.js';
 import { renderResumen } from './resumen.js';
 export function renderMovimientos() {
@@ -17,16 +17,39 @@ function opcionesCategorias(estado, tipo) {
   return obtenerCategorias(estado, tipo).map((c) => `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`).join('');
 }
 
+export function llenarCategoriasFijo(seleccionada = null) {
+  const sel = $('f-categoria');
+  if (!sel) return;
+  const tipo = $('f-tipo')?.value === 'ingreso' ? 'ingreso' : 'gasto';
+  const cats = obtenerCategorias(app.estado, tipo);
+  const actual = seleccionada ?? sel.value;
+  sel.innerHTML = cats.map((c) => `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`).join('');
+  if (actual && cats.some((c) => c.nombre === actual)) {
+    sel.value = actual;
+  } else if (actual) {
+    // Conserva la categoría actual si quedó inactiva, para no cambiarla al editar.
+    const cat = todasCategorias(app.estado).find((c) => c.nombre === actual && c.tipo === tipo);
+    if (cat) {
+      const opt = document.createElement('option');
+      opt.value = cat.nombre;
+      opt.textContent = `${cat.nombre} (inactiva)`;
+      sel.appendChild(opt);
+      sel.value = cat.nombre;
+    }
+  }
+}
+
 export function llenarCategorias() {
   // Usa las categorías personalizables (activas), separadas por tipo.
-  const gastos = obtenerCategorias(app.estado, 'gasto');
-  const ingresos = obtenerCategorias(app.estado, 'ingreso');
   $('m-categoria').innerHTML = (app.esIngreso ? opcionesCategorias(app.estado, 'ingreso') : opcionesCategorias(app.estado, 'gasto'));
   $('t-categoria').innerHTML = opcionesCategorias(app.estado, 'gasto');
-  $('f-categoria').innerHTML = [...gastos, ...ingresos].map((c) => `<option value="${esc(c.nombre)}">${esc(c.nombre)}</option>`).join('');
-  const ordenFrec = ['mensual', ...Object.keys(FRECUENCIAS).filter((f) => f !== 'mensual'), 'cada_x_dias'];
-  $('f-frecuencia').innerHTML = ordenFrec
-    .map((f, i) => `<option value="${f}"${i === 0 ? ' selected' : ''}>${f === 'cada_x_dias' ? 'Cada X días' : f.charAt(0).toUpperCase() + f.slice(1)}</option>`).join('');
+  llenarCategoriasFijo();
+  const selFrec = $('f-frecuencia');
+  if (selFrec && !selFrec.options.length) {
+    const ordenFrec = ['mensual', ...Object.keys(FRECUENCIAS).filter((f) => f !== 'mensual'), 'cada_x_dias'];
+    selFrec.innerHTML = ordenFrec
+      .map((f, i) => `<option value="${f}"${i === 0 ? ' selected' : ''}>${f === 'cada_x_dias' ? 'Cada X días' : f.charAt(0).toUpperCase() + f.slice(1)}</option>`).join('');
+  }
 }
 
 export function aplicarTipoManual(tipo) {
@@ -119,7 +142,7 @@ export function mostrarQR(texto, aplicar = true) {
   $('ticket-estado').textContent = qr ? 'QR KuDE leído.' : 'QR leído.';
   if (!qr || !aplicar) return;
   $('t-fecha').value = qr.fecha || $('t-fecha').value || hoyISO();
-  $('t-total').value = qr.total;
+  ponerMonto($('t-total'), qr.total);
   actualizarCoherenciaTicket(app.ocrActual, qr);
   $('revision-ticket').classList.remove('oculto');
 }

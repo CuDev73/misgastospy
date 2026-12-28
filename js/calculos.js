@@ -73,6 +73,9 @@ export function normalizarEstado(datos) {
   const base = estadoInicial();
   if (!datos || typeof datos !== 'object') return base;
   const settings = { ...base.settings, ...(datos.settings || {}) };
+  if (!settings.presupuestosCategoria || typeof settings.presupuestosCategoria !== 'object' || Array.isArray(settings.presupuestosCategoria)) {
+    settings.presupuestosCategoria = {};
+  }
   const estado = {
     settings,
     movimientos: Array.isArray(datos.movimientos) ? datos.movimientos : [],
@@ -340,6 +343,95 @@ export function presupuestoMensual(estado, mes = hoyISO().slice(0, 7)) {
   const configurado = Number(estado.settings?.ingresoMensual || 0);
   const delMes = sumaTipo(movsDelMes(estado, mes), 'ingreso');
   return Math.max(configurado, delMes);
+}
+
+// --- Presupuestos por categoría (límites mensuales informativos) ---
+
+export function presupuestosCategoriaNormalizados(estado) {
+  const raw = estado?.settings?.presupuestosCategoria;
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+}
+
+export function gastosCategoriaMes(estado, categoria, mes = hoyISO().slice(0, 7)) {
+  return sumaTipo(
+    movsDelMes(estado, mes).filter((m) => m.tipo === 'gasto' && m.categoria === categoria),
+    'gasto',
+  );
+}
+
+/**
+ * Presupuestos por categoría con lo gastado en el mes. Solo devuelve las
+ * categorías con un límite mayor a cero, ordenadas como en Ajustes.
+ */
+export function resumenPresupuestosCategoria(estado, mes = hoyISO().slice(0, 7)) {
+  const mapa = presupuestosCategoriaNormalizados(estado);
+  const cats = todasCategorias(estado);
+  const orden = new Map(cats.map((c, i) => [c.nombre, i]));
+  const nombres = Object.keys(mapa)
+    .filter((nombre) => Math.round(Number(mapa[nombre]) || 0) > 0)
+    .sort((a, b) => (orden.get(a) ?? 9999) - (orden.get(b) ?? 9999) || a.localeCompare(b));
+  return nombres.map((nombre) => {
+    const limite = Math.round(Number(mapa[nombre]) || 0);
+    const gastado = gastosCategoriaMes(estado, nombre, mes);
+    const restante = limite - gastado;
+    const cat = cats.find((c) => c.nombre === nombre);
+    return {
+      nombre,
+      limite,
+      gastado,
+      restante,
+      progreso: limite > 0 ? Math.min(100, (gastado / limite) * 100) : 0,
+      excedido: gastado > limite,
+      exceso: Math.max(0, gastado - limite),
+      activa: !!cat && cat.activo !== false,
+      existe: !!cat,
+    };
+  });
+}
+
+// --- Recordatorios de gastos fijos ---
+
+/**
+ * Pagos fijos próximos a vencer según los días de aviso configurados en cada
+ * recurrente. Ignora ingresos, fijos pausados, avisos desactivados (-1) y
+ * vencimientos ya pagados. Incluye el mes siguiente para avisos cercanos al
+ * cambio de mes.
+ */
+export function recordatoriosFijos(estado, hoy = hoyISO()) {
+  if (!fechaISOValida(hoy)) return [];
+  const [a0, m0, d0] = hoy.split('-').map(Number);
+  const hoyMs = Date.UTC(a0, m0 - 1, d0);
+  const resultado = [];
+  for (const r of estado.recurrentes || []) {
+    if (!r || !r.activo || r.tipo === 'ingreso') continue;
+    const avisoDias = Number(r.avisoDias ?? 1);
+    if (!Number.isInteger(avisoDias) || avisoDias < 0) continue;
+    const mesesAdelante = Math.min(13, Math.ceil(avisoDias / 28) + 1);
+    for (let offset = 0; offset <= mesesAdelante; offset++) {
+      const base = new Date(a0, m0 - 1 + offset, 1);
+      const anio = base.getFullYear();
+      const mesNum = base.getMonth() + 1;
+      const mes = `${anio}-${String(mesNum).padStart(2, '0')}`;
+      const dias = ocurrenciasFijoMes(r, anio, mesNum);
+      const pagos = Math.min(dias.length, pagosFijoMes(estado, r, mes).length);
+      for (let k = pagos; k < dias.length; k++) {
+        const dia = dias[k];
+        const fechaMs = Date.UTC(anio, mesNum - 1, dia);
+        const diasRestantes = Math.round((fechaMs - hoyMs) / 86400000);
+        if (diasRestantes < 0 || diasRestantes > avisoDias) continue;
+        resultado.push({
+          recurrenteId: r.id,
+          nombre: r.nombre,
+          monto: Number(r.monto || 0),
+          categoria: r.categoria || '',
+          fecha: `${mes}-${String(dia).padStart(2, '0')}`,
+          diasRestantes,
+          avisoDias,
+        });
+      }
+    }
+  }
+  return resultado.sort((a, b) => a.fecha.localeCompare(b.fecha) || String(a.nombre).localeCompare(String(b.nombre)));
 }
 
 export function disponibleActual(estado, mes = hoyISO().slice(0, 7)) {
@@ -613,12 +705,18 @@ export function validarRecurrenteImportado(r) {
   } else if (!(diaPago === -1 || (diaPago >= 1 && diaPago <= 31))) {
     return null;
   }
+  let avisoDias = 1;
+  if (r.avisoDias !== undefined && r.avisoDias !== null && r.avisoDias !== '') {
+    avisoDias = Number(r.avisoDias);
+    if (!Number.isInteger(avisoDias) || avisoDias < -1 || avisoDias > 365) return null;
+  }
   return {
     ...r,
     id: r.id.trim(),
     nombre,
     monto: Math.round(monto),
     diaPago,
+    avisoDias,
     categoria: typeof r.categoria === 'string' && r.categoria.trim() ? r.categoria.trim() : 'Otro',
     comercio: typeof r.comercio === 'string' ? r.comercio.trim() : '',
     notas: typeof r.notas === 'string' ? r.notas : '',

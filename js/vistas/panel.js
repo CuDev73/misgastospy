@@ -40,6 +40,11 @@ export function renderPanel() {
   }
   $('kpi-gastado').textContent = gs(gastos);
   $('kpi-ingresos').textContent = gs(ingresos);
+  const fijosActivos = (estado.recurrentes || []).filter((r) => r.activo && r.tipo !== 'ingreso');
+  $('kpi-fijos').textContent = gs(comprometido);
+  $('kpi-fijos-detalle').textContent = fijosActivos.length
+    ? `${fijosActivos.length} fijo${fijosActivos.length === 1 ? '' : 's'} activo${fijosActivos.length === 1 ? '' : 's'} este mes`
+    : 'Sin gastos fijos activos';
   const recientes = estado.movimientos.slice()
     .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
     .slice(0, 5);

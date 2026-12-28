@@ -1,23 +1,16 @@
-import { $, esc, aviso, descargar } from '../ui.js';
+import { $, esc, aviso, descargar, ponerMonto } from '../ui.js';
 import { app } from '../estado.js';
 import { todasCategorias, hoyISO } from '../calculos.js';
+import { renderApoyo } from '../apoyo.js';
 
 export function sincronizarAjustes() {
   const s = app.estado.settings;
   $('aj-nombre').value = s.nombre || '';
   $('aj-usuario').value = s.usuario || '';
-  $('aj-ingreso').value = s.ingresoMensual || '';
-  $('aj-presupuesto').value = s.presupuesto || '';
+  ponerMonto($('aj-ingreso'), s.ingresoMensual || 0);
   $('aj-clave').value = '';
-  const catsGasto = todasCategorias(app.estado).filter((c) => c.tipo === 'gasto' && c.activo);
-  $('presupuestos-categoria').innerHTML = catsGasto.length
-    ? catsGasto.map((c) => `
-      <div class="presupuesto-fila">
-        <label for="pc-${esc(c.id)}">${esc(c.nombre)}</label>
-        <input class="input precio" id="pc-${esc(c.id)}" data-cat="${esc(c.nombre)}" type="number" min="0" step="1000" inputmode="numeric" placeholder="0" value="${Number((s.presupuestosCategoria || {})[c.nombre] || 0) || ''}" />
-      </div>`).join('')
-    : '<p class="texto-small">No hay categorías de gasto activas.</p>';
   renderizarCategoriasAdmin();
+  renderApoyo();
 }
 
 // Lista las categorías personalizables agrupadas por tipo, en tarjetas compactas.

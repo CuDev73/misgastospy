@@ -1,4 +1,4 @@
-import { $, esc, aviso } from '../ui.js';
+import { $, esc, aviso, parsearMonto, ponerMonto, gs } from '../ui.js';
 import { app, guardar } from '../estado.js';
 import { ICONO_SVG } from '../apariencia.js';
 
@@ -15,23 +15,23 @@ function pintarPaso() {
   const atras = $('onb-atras');
   if (atras) atras.classList.toggle('oculto', paso === 0);
   const siguiente = $('onb-siguiente');
-  if (siguiente) siguiente.textContent = paso === 0 ? 'Empezar' : (paso === 1 ? 'Continuar' : 'Listo');
+  if (siguiente) siguiente.textContent = paso === 0 ? 'Empezar' : (paso === 3 ? 'Listo' : 'Continuar');
 }
 
 function actualizarSugerencia() {
-  const ingreso = Math.max(0, Math.round(Number($('onb-ingreso').value) || 0));
+  const ingreso = parsearMonto($('onb-ingreso').value);
   const sugerido = ingreso > 0 ? Math.round((ingreso * 0.8) / 1000) * 1000 : 0;
-  if (!presupuestoTocado) $('onb-presupuesto').value = sugerido > 0 ? String(sugerido) : '';
+  if (!presupuestoTocado) ponerMonto($('onb-presupuesto'), sugerido);
   $('onb-presupuesto-ayuda').textContent = ingreso > 0
-    ? `Sugerencia: 80 % de tu ingreso = ₲ ${sugerido.toLocaleString('es-PY')}. Podés cambiarlo.`
+    ? `Sugerencia: 80 % de tu ingreso = ${gs(sugerido)}. Podés cambiarlo.`
     : 'Si cargás tu ingreso, te proponemos destinar el 80 % a gastos.';
 }
 
 function cargarCampos() {
   const s = app.estado.settings || {};
   $('onb-nombre').value = s.usuario || '';
-  $('onb-ingreso').value = s.ingresoMensual ? String(s.ingresoMensual) : '';
-  $('onb-presupuesto').value = Number(s.presupuesto || 0) > 0 ? String(s.presupuesto) : '';
+  ponerMonto($('onb-ingreso'), s.ingresoMensual || 0);
+  ponerMonto($('onb-presupuesto'), s.presupuesto || 0);
   presupuestoTocado = Number(s.presupuesto || 0) > 0;
   actualizarSugerencia();
   const icono = $('onb-icono');
@@ -44,8 +44,8 @@ async function cerrar(omitir) {
   const s = structuredClone(app.estado);
   if (!omitir) {
     s.settings.usuario = $('onb-nombre').value.trim().slice(0, 28);
-    s.settings.ingresoMensual = Math.max(0, Math.round(Number($('onb-ingreso').value) || 0));
-    s.settings.presupuesto = Math.max(0, Math.round(Number($('onb-presupuesto').value) || 0));
+    s.settings.ingresoMensual = Math.max(0, parsearMonto($('onb-ingreso').value));
+    s.settings.presupuesto = Math.max(0, parsearMonto($('onb-presupuesto').value));
   }
   s.settings.onboarding = true;
   btn.disabled = true;
@@ -74,7 +74,7 @@ function inicializar() {
   if (inicializado) return;
   inicializado = true;
   $('onb-siguiente').addEventListener('click', () => {
-    if (paso < 2) {
+    if (paso < 3) {
       paso += 1;
       pintarPaso();
       if (paso === 1) $('onb-nombre').focus();

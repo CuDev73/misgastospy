@@ -1,4 +1,4 @@
-const CACHE = 'gastos-v17';
+const CACHE = 'gastos-v18';
 const SHELL = [
   './',
   './index.html',
@@ -15,9 +15,12 @@ const SHELL = [
   './js/eventos.js',
   './js/ocr.js',
   './js/qr.js',
+  './js/apoyo.js',
+  './js/recordatorios.js',
   './js/vistas/panel.js',
   './js/vistas/resumen.js',
   './js/vistas/movimientos.js',
+  './js/vistas/presupuesto.js',
   './js/vistas/fijos.js',
   './js/vistas/ahorros.js',
   './js/vistas/ajustes.js',

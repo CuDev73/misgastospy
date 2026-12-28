@@ -152,7 +152,12 @@ test('validarRecurrenteImportado valida tipo, frecuencia, día y cadaXdias', () 
   assert.equal(validarRecurrenteImportado({ ...base, tipo: 'raro' }), null);
   assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'rara' }), null);
   assert.equal(validarRecurrenteImportado({ ...base, diaPago: 0 }), null);
-  assert.deepEqual(validarRecurrenteImportado({ ...base, diaPago: -1 }), { ...base, diaPago: -1, categoria: 'Otro', comercio: '', notas: '', activo: true, autoPost: false });
+  assert.deepEqual(validarRecurrenteImportado({ ...base, diaPago: -1 }), { ...base, diaPago: -1, avisoDias: 1, categoria: 'Otro', comercio: '', notas: '', activo: true, autoPost: false });
+  assert.equal(validarRecurrenteImportado({ ...base, avisoDias: -1 }).avisoDias, -1);
+  assert.equal(validarRecurrenteImportado({ ...base, avisoDias: 7 }).avisoDias, 7);
+  assert.equal(validarRecurrenteImportado({ ...base, avisoDias: 1.5 }), null);
+  assert.equal(validarRecurrenteImportado({ ...base, avisoDias: -2 }), null);
+  assert.equal(validarRecurrenteImportado({ ...base, avisoDias: 366 }), null);
   assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'semanal', diaPago: 8 }), null);
   assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'semanal', diaPago: 7 }).diaPago, 7);
   assert.equal(validarRecurrenteImportado({ ...base, frecuencia: 'quincenal', diaPago: 16 }), null);

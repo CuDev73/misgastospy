@@ -30,7 +30,7 @@ with sync_playwright() as p:
     assert "nVersion=150" in crudo and f"Id={CDC}" in crudo, crudo
     info = page.inner_text("#ticket-cdc")
     assert CDC in info and "2023-10-10" in info and "1847534" in info and "00450092-0" in info and "₲ 60.000" in info, info
-    assert page.input_value("#t-total") == "60000"
+    assert page.input_value("#t-total") == "60.000"
     assert page.input_value("#t-fecha") == "2023-10-10"
     assert page.is_visible("#revision-ticket")
     src_jsqr = page.evaluate("document.querySelector('script[src*=\"jsqr\"]')?.src || ''")
@@ -58,7 +58,7 @@ with sync_playwright() as p:
     page.wait_for_selector("#qr-crudo", state="visible", timeout=8000)
     crudo_vivo = page.inner_text("#qr-crudo")
     assert f"Id={CDC}" in crudo_vivo, crudo_vivo
-    assert page.input_value("#t-total") == "60000"
+    assert page.input_value("#t-total") == "60.000"
     assert page.is_hidden("#qr-en-vivo"), "la camara debe detenerse al detectar"
     print("OK QR en vivo detectado, parseado y camara detenida")
 

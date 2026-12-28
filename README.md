@@ -1,6 +1,6 @@
 # MisGastosPy
 
-PWA de finanzas personales para Paraguay, **sin cuentas ni servidores**. Registra gastos e ingresos en guaraníes (₲), lee tickets con OCR local y QR de KuDE, organiza gastos fijos y metas de ahorro, y calcula cuánto podés gastar sin tocar el dinero reservado. Funciona offline después de la primera carga.
+PWA de finanzas personales para Paraguay, **sin cuentas ni servidores**. Registra gastos e ingresos en guaraníes (₲), lee tickets con OCR local y QR de KuDE, organiza gastos fijos y presupuestos por categoría, planea metas de ahorro y calcula cuánto podés gastar sin tocar el dinero reservado. Funciona offline después de la primera carga.
 
 ## Usar / instalar
 
@@ -17,11 +17,12 @@ python3 -m http.server 8080
 
 ## Primeros pasos (onboarding)
 
-La primera vez se muestra una presentación de 3 pasos:
+La primera vez se muestra una presentación de 4 pasos:
 
-1. **Bienvenida:** qué hace la app y qué se puede cargar (gastos, ingresos, tickets).
-2. **Perfil:** cómo te llamás, ingreso mensual (opcional) y presupuesto mensual para gastos. La app sugiere destinar el **80 % del ingreso** a gastos y permite cambiarlo.
-3. **Guía:** cómo está organizada la app (Inicio, Movimientos, Fijos, Ahorros, Ajustes).
+1. **Bienvenida:** qué hace la app y qué se puede cargar (gastos, ingresos, tickets, fijos).
+2. **Perfil:** cómo te llamás, ingreso mensual (opcional) y presupuesto mensual para gastos. La app sugiere destinar el **80 % del ingreso** a gastos y permite cambiarlo. Los montos se muestran con separador de miles mientras escribís.
+3. **Guía:** cómo está organizada la app (Inicio, Movimientos, Presupuesto con Gastos fijos, Ahorros y Ajustes).
+4. **Metas de ahorro:** qué es una meta, diferencia entre **Seguimiento** (solo progreso) y **Reservado** (se descuenta del disponible) y cómo crear aportes, retiros y transferencias.
 
 Se puede **omitir** la guía; en ambos casos queda guardado que ya se vio. El nombre se usa para el saludo de Inicio y el presupuesto sugerido. La guía se puede volver a abrir desde **Ajustes → Tu perfil → Ver guía inicial**. Los usuarios que ya tenían datos de versiones anteriores no ven el onboarding automáticamente.
 
@@ -29,39 +30,51 @@ Se puede **omitir** la guía; en ambos casos queda guardado que ya se vio. El no
 
 ### Inicio y Movimientos
 
-- **Inicio** muestra el saludo, el disponible del mes, lo gastado, lo ingresado y los últimos 5 movimientos. Si todavía no hay datos aparece la tarjeta «Primeros pasos».
+- **Inicio** muestra el saludo, el disponible del mes, los **gastos fijos del mes** (con acceso directo a su pestaña), lo gastado, lo ingresado y los últimos 5 movimientos. Si todavía no hay datos aparece la tarjeta «Primeros pasos».
+- **Formato de miles en vivo:** todos los campos de dinero (presupuesto, montos, fijos, metas, onboarding, Ajustes) agrupan con punto (`100.000`) y muestran el sufijo `Gs` mientras se escribe; al guardar se interpretan como enteros en guaraníes.
 - **Movimientos** tiene la lista filtrable (todos, gastos, ingresos, tickets OCR), búsqueda por comercio/categoría/nota y la pestaña **Resumen** con comparación contra el mes anterior, gráfico de ritmo (semanal/mensual) y proyección de saldo explicada con los gastos variables del mes.
 - **Alta manual** de gastos e ingresos: selector grande Egreso (rojo, por defecto) / Ingreso (verde), monto, fecha (viene con hoy), categoría sugerida por reglas y comercio. La categoría se puede cambiar a mano.
 - **Categorías sugeridas** por reglas locales (supermercados, transporte, salud, servicios, suscripciones, etc.). Las categorías de gasto e ingreso son independientes.
 - **Ticket con OCR local:** foto o galería → preprocesado en el dispositivo (gris, contraste, binarizado adaptativo Sauvola, ampliación a 1600–2400 px respetando EXIF) → Tesseract.js con `psm 6` y `preserve_interword_spaces=1` → extracción de comercio, fecha, ítems (incluye `cant x precio`, descuentos e ítems en dos líneas) y total a pagar. **IVA incluido:** como en Paraguay el IVA ya está en el precio, la coherencia compara `suma de ítems` contra el total; si no coincide se marca «Revisar suma» y se pide confirmación humana antes de guardar.
 - **QR de KuDE (opcional):** lee el CDC de 44 dígitos, fecha de emisión, RUC emisor/receptor, total e IVA desde la URL del QR con `BarcodeDetector` si existe o `jsQR` local si no. Escaneo desde foto o cámara en vivo. Si hay KuDE, su fecha y total tienen prioridad sobre el OCR y se contrasta la suma de ítems contra el total del QR.
 
-### Fijos y recurrentes
+### Presupuesto
 
+- **Presupuesto** es un apartado propio (no vive dentro de Ajustes) con dos sub-pestañas: **Presupuesto** y **Gastos fijos**.
+- **Techo mensual total** (`#presupuesto-total`) y **presupuestos por categoría**: elegir una categoría de gasto, asignarle un límite mensual, editarlo en línea o quitarlo. Cada fila muestra gastado del mes, restante y barra de progreso.
+- **Resumen del mes**: presupuesto efectivo, gastos fijos del mes, gastos variables y disponible, con el detalle de cuántos fijos están activos y un acceso para administrarlos.
+- Si el techo total queda en 0, se usa el ingreso mensual configurado o los ingresos registrados en el mes.
+- El renombre de una categoría migra también su presupuesto por categoría.
+
+### Gastos fijos y recurrentes
+
+- Se cargan **de a uno** desde **Presupuesto → Gastos fijos**: nombre, costo, día de pago, categoría o etiqueta personalizable (se puede crear una categoría nueva en el momento, p. ej. «Suscripciones») y **recordatorio de pago configurable** (sin aviso, el mismo día, 1, 2, 3, 5, 7 o 15 días antes).
 - Fijos, variables, suscripciones e ingresos recurrentes con frecuencia semanal, quincenal, mensual, bimestral, trimestral, semestral, anual o **cada X días**.
 - Agenda agrupada en **Vencidos**, **Esta semana**, **Más adelante**, **Pagados** y **Pausados**, con «Venció hace N días», edición, pausa/reactivación, borrado y confirmación de pago.
+- **Recordatorios locales**: al activarlos se pide permiso de notificaciones y se muestra un aviso de prueba; al abrir la app se revisan los fijos próximos según la ventana configurada y se evita repetir el mismo aviso el mismo día. Todo funciona en el dispositivo, sin servidor.
 - Los fijos con **auto-post** se registran solos al abrir la app de forma idempotente (una vez por vencimiento, sin duplicar al recargar).
 - **Calendario del mes** en pantallas de 720 px o más.
 - El comprometido mensual no se descuenta dos veces: si el fijo ya se pagó se usa el monto real; si no, la estimación mensual.
 
 ### Ahorros
 
+- La vista **Ahorros** incluye una explicación de qué es una meta de ahorro, la diferencia entre **Seguimiento** y **Reservado** y cómo se usa.
 - Metas en modo **Seguimiento** (solo progreso) o **Reservado** (su saldo se descuenta del disponible real).
 - Aportes, retiros, transferencias entre metas reservadas, conversión de modo, pausa, completar, reabrir, archivar y liberar/transferir saldo antes de archivar una meta reservada.
 - Protección de reservas: no se puede guardar un gasto, confirmar un pago, activar un fijo ni bajar el presupuesto si eso dejaría reservas sin cubrir. Se muestra un aviso persistente aparte de los avisos temporales.
 - Historial de operaciones y conversiones por meta.
 
-### Presupuesto y categorías
+### Categorías, Ajustes y apoyo
 
-- **Presupuesto mensual total** y por categoría. Si el total queda en 0, se usa el ingreso mensual configurado o los ingresos registrados en el mes.
 - **Categorías personalizables** agrupadas en Gastos e Ingresos: crear, renombrar (actualiza movimientos, fijos y presupuesto por categoría), cambiar icono y color, activar/desactivar y borrar solo si no están en uso. Los nombres duplicados se rechazan sin distinguir mayúsculas.
-- **Ajustes** reúne perfil (nombre, ingreso), presupuesto, categorías, apariencia, contraseña y respaldo, y la guía de instalación/ayuda.
+- **Ajustes** reúne perfil (nombre, ingreso), categorías, apariencia, contraseña y respaldo, la guía de instalación/ayuda y la sección **«Apoyá el proyecto»**.
+- **Apoyá el proyecto:** misión y botones para **compartir la app** (usa el panel nativo de compartir o copia el enlace) y ver el repositorio en GitHub. Los medios de colaboración económica son configurables en `js/apoyo.js` (`APOYO.medios`); si no hay ninguno cargado, se muestra un texto informativo.
 
 ### Apariencia y datos
 
-- Estética plana con bordes de 1 px, sin sombras ni degradados, fuente Inter auto-hospedada (400/500), radios de 6 px en controles y 14 px en tarjetas, montos con `tabular-nums` y formato `₲` con `Intl.NumberFormat('es-PY')`.
+- Estética minimalista y recta: bordes de 1 px, **esquinas rectas (radios 0 px)**, sin sombras ni degradados, fuente Inter auto-hospedada (400/500), montos con `tabular-nums` y formato `₲` con `Intl.NumberFormat('es-PY')`.
 - Modo claro, oscuro o según el sistema; 4 paletas (Quixotic, Petróleo, Grafito, Vino) o color propio; nombre e ícono de la app personalizables.
-- En móvil usa barra inferior de 6 lugares (Inicio, Movimientos, «+» central, Fijos, Ahorros, Ajustes); desde 900 px usa un riel lateral.
+- En móvil usa barra inferior de 6 lugares (Inicio, Movimientos, «+» central, **Presupuesto**, Ahorros, Ajustes); desde 900 px usa un riel lateral.
 - **Exportar JSON y CSV** (`;` + BOM UTF-8 para Excel en español) e **importar JSON validado**: verifica movimientos, fijos y ahorros, ignora registros inválidos contándolos en el mensaje, no duplica IDs existentes y fusiona categorías sin pisar las actuales.
 - **Contraseña opcional:** cifra los datos en IndexedDB con AES-GCM y clave derivada por PBKDF2 (150 000 iteraciones, salt en metadatos). Desactivarla exige la contraseña actual y confirmación. Si se olvida, no hay recuperación.
 
@@ -91,20 +104,23 @@ Módulos ES nativos, **sin build, sin bundler y sin dependencias npm**:
 │   ├── db.js                  # IndexedDB (store único 'estado')
 │   ├── cifrado.js             # PBKDF2 + AES-GCM
 │   ├── calculos.js            # dominio puro: categorías, fijos, presupuesto, ahorros, validación de import
-│   ├── ui.js                  # helpers DOM, formato ₲, tablas y avisos
+│   ├── ui.js                  # helpers DOM, formato ₲ y de miles en vivo, tablas y avisos
 │   ├── apariencia.js          # tema, paletas e ícono
-│   ├── navegacion.js          # cambio de vistas
+│   ├── navegacion.js          # cambio de vistas y sub-pestañas de Presupuesto
 │   ├── eventos.js             # listeners de toda la app (formularios, admin, respaldo, cifrado)
+│   ├── recordatorios.js       # permiso de notificaciones, avisos de fijos y anti-repetición diaria
+│   ├── apoyo.js               # sección «Apoyá el proyecto» configurable y compartir
 │   ├── ocr.js                 # preprocesado + Tesseract.js + parser de tickets paraguayos
 │   ├── qr.js                  # BarcodeDetector/jsQR + parser de URL KuDE
 │   └── vistas/
-│       ├── onboarding.js      # presentación inicial, sugerencia de presupuesto y omitir
+│       ├── onboarding.js      # presentación inicial de 4 pasos, sugerencia de presupuesto y omitir
 │       ├── panel.js           # Inicio
 │       ├── resumen.js         # comparación, ritmo y saldo proyectado
 │       ├── movimientos.js     # lista, alta manual y ticket/QR
+│       ├── presupuesto.js     # techo mensual, resumen y presupuestos por categoría
 │       ├── fijos.js           # agenda de recurrentes y calendario
-│       ├── ahorros.js         # KPIs, metas, detalle e historial
-│       └── ajustes.js         # perfil, presupuesto, categorías, apariencia, respaldo y ayuda
+│       ├── ahorros.js         # KPIs, metas, explicación, detalle e historial
+│       └── ajustes.js         # perfil, categorías, apariencia, respaldo, apoyo y ayuda
 ├── assets/
 │   ├── icon.svg, icon-192.png, icon-512.png, apple-touch-icon.png
 │   └── fonts/Inter-Variable.woff2
@@ -116,6 +132,7 @@ Módulos ES nativos, **sin build, sin bundler y sin dependencias npm**:
     ├── ahorros.test.mjs       # metas, reservas, presupuesto efectivo y fusión de ahorros
     ├── ocr.test.mjs           # parser OCR realista de tickets
     ├── qr.test.mjs            # parser KuDE y QR
+    ├── presupuesto.test.mjs   # formato de miles, presupuestos por categoría y recordatorios
     ├── estructura.test.mjs    # SHELL de sw.js, imports y archivos
     ├── smoke_ocr.py           # Playwright: preprocesado y parser OCR
     ├── smoke_qr.py            # Playwright: QR desde foto, cámara simulada y offline
@@ -138,7 +155,8 @@ cd pwa
 for f in js/*.js js/vistas/*.js sw.js; do node --check "$f" || exit 1; done
 
 node --test tests/validacion.test.mjs tests/qr.test.mjs tests/estructura.test.mjs \
-  tests/categorias.test.mjs tests/ahorros.test.mjs tests/ocr.test.mjs
+  tests/categorias.test.mjs tests/ahorros.test.mjs tests/ocr.test.mjs \
+  tests/presupuesto.test.mjs
 
 # con el servidor local corriendo en http://127.0.0.1:8080
 python3 tests/smoke_v2.py
@@ -146,7 +164,7 @@ python3 tests/smoke_ocr.py
 python3 tests/smoke_qr.py
 ```
 
-- **`smoke_v2.py`** recorre onboarding (nombre, ingreso, presupuesto sugerido 80 %), las 5 secciones, barra inferior/riel, alta manual, categoría por reglas, pestaña Resumen, fijos + auto-post idempotente, filtros, estética plana, modo oscuro, paletas, export/import, cifrado con bloqueo/desbloqueo, offline con Service Worker y alerta de duplicados. También verifica los contratos visuales de 390×844 y los espacios de escritorio.
+- **`smoke_v2.py`** recorre onboarding de 4 pasos (nombre, ingreso y presupuesto sugerido formateados, metas de ahorro), las 5 secciones con Presupuesto propio y apoyo al proyecto, barra inferior/riel, alta manual con formato de miles, categoría por reglas, pestaña Resumen, fijos con categoría inline y recordatorio configurable + auto-post idempotente, presupuestos por categoría (crear/editar/quitar), resumen del mes y fijos en Inicio, filtros, estética plana y recta, modo oscuro, paletas, export/import, cifrado con bloqueo/desbloqueo, offline con Service Worker y alerta de duplicados.
 - **`smoke_ocr.py`** cubre el preprocesado a 1600 px, parámetros de Tesseract, ítems en dos líneas, total a pagar e IVA incluido.
 - **`smoke_qr.py`** cubre QR desde foto, escaneo en vivo con cámara simulada, parseo KuDE, prioridad de total/fecha y offline con jsQR local.
 
@@ -155,4 +173,6 @@ python3 tests/smoke_qr.py
 - El OCR puede equivocarse en papel térmico arrugado o con poca luz; por eso siempre hay revisión humana antes de guardar.
 - La primera lectura de un ticket necesita conexión para descargar el motor OCR; después queda cacheado.
 - No incluye pagos, anuncios, backend ni sincronización entre dispositivos. Para respaldar o cambiar de celular, exportá una copia JSON.
+- Los recordatorios de fijos son **locales**: se muestran al abrir la app (no hay notificaciones push en segundo plano).
+- Los datos para colaborar económicamente con el proyecto todavía no están cargados; se configuran en `js/apoyo.js` sin tocar el resto de la app.
 - Si olvidás la contraseña de cifrado, los datos no se pueden recuperar.

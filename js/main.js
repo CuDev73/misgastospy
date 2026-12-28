@@ -7,6 +7,7 @@ import { mostrarVista } from './navegacion.js';
 import { llenarCategorias } from './vistas/movimientos.js';
 import { sincronizarAjustes } from './vistas/ajustes.js';
 import { mostrarOnboarding } from './vistas/onboarding.js';
+import { revisarRecordatorios } from './recordatorios.js';
 
 function mostrarErrorLectura() {
   const el = $('banner-reservas');
@@ -36,12 +37,16 @@ function arrancar() {
   mostrarVista(app.vistaActual);
   actualizarAvisoReservas(app.estado);
   if (auto && app.estado === sim) guardar().catch((e) => console.error('Error al guardar auto-post:', e));
+  const revisar = () => revisarRecordatorios(app.estado).catch((e) => console.error('Error en recordatorios:', e));
   if (!app.estado.settings.onboarding) {
     mostrarOnboarding(() => {
       aplicarApariencia(app.estado);
       sincronizarAjustes();
       mostrarVista(app.vistaActual);
+      revisar();
     });
+  } else {
+    revisar();
   }
 }
 

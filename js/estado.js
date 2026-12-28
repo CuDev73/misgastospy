@@ -9,6 +9,7 @@ export const app = {
   saltActivo: null,
   dbLecturaFallida: false,
   vistaActual: 'panel',
+  subvistaPresupuesto: 'presupuesto',
   filtroMov: 'todos',
   movTab: 'lista',
   ritmo: 'mensual',

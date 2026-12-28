@@ -9,16 +9,24 @@ with sync_playwright() as p:
     page = ctx.new_page()
     page.on("pageerror", lambda e: errores.append(f"pageerror: {e}"))
     page.on("console", lambda m: errores.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+    page.on("dialog", lambda d: d.accept())
     page.goto(URL, wait_until="networkidle")
 
     # Presentacion inicial (onboarding): nombre, ingreso y presupuesto sugerido
     page.wait_for_selector("#onboarding:not(.oculto)")
+    assert page.locator("#onboarding .onb-punto").count() == 4
+    assert page.locator("#onboarding .onboarding-paso").count() == 4
     page.click("#onb-siguiente")
     page.fill("#onb-nombre", "Ana")
     page.fill("#onb-ingreso", "1000000")
-    assert page.input_value("#onb-presupuesto") == "800000", page.input_value("#onb-presupuesto")
+    assert page.input_value("#onb-ingreso") == "1.000.000", page.input_value("#onb-ingreso")
+    assert page.input_value("#onb-presupuesto") == "800.000", page.input_value("#onb-presupuesto")
     assert "80 %" in page.inner_text("#onb-presupuesto-ayuda")
     page.click("#onb-siguiente")
+    page.click("#onb-siguiente")
+    assert page.is_visible('[data-onb-paso="3"]')
+    assert "Metas de ahorro" in page.inner_text('[data-onb-paso="3"]')
+    assert page.inner_text("#onb-siguiente") == "Listo"
     page.click("#onb-siguiente")
     page.wait_for_selector("#onboarding", state="hidden")
     assert page.evaluate("""async () => {
@@ -27,15 +35,26 @@ with sync_playwright() as p:
       const s = reg.datos.settings;
       return s.usuario === 'Ana' && s.ingresoMensual === 1000000 && s.presupuesto === 800000 && s.onboarding === true;
     }""")
-    print("OK onboarding: nombre + ingreso + presupuesto sugerido 80% + se guarda")
+    print("OK onboarding 4 pasos: nombre + ingreso formateado + presupuesto sugerido 80% + metas + se guarda")
 
-    # 5 secciones
-    for vista in ["panel", "movimientos", "fijos", "ahorros", "ajustes"]:
+    # 5 secciones: Presupuesto incluye Pestana Presupuesto y Gastos fijos
+    for vista in ["panel", "movimientos", "presupuesto", "ahorros", "ajustes"]:
         page.click(f'.barra-inferior [data-vista="{vista}"]')
         assert page.is_visible(f"#vista-{vista}"), vista
-    print("OK 5 secciones")
+        if vista == "presupuesto":
+            assert page.is_visible("#subvista-presupuesto") and page.is_hidden("#subvista-fijos")
+            assert page.is_hidden("#aj-presupuesto")
+        if vista == "ahorros":
+            assert page.is_visible("#ayuda-metas")
+            assert "¿Qué es una meta de ahorro?" in page.inner_text("#ayuda-metas")
+        if vista == "ajustes":
+            assert page.is_visible("#apoyo-proyecto")
+            assert "Apoyá el proyecto" in page.inner_text("#apoyo-proyecto")
+            assert "compartiendo" in page.inner_text("#apoyo-metodos")
+            assert page.get_attribute("#apoyo-github", "href") == "https://github.com/CuDev73/misgastospy"
+    print("OK 5 secciones + Presupuesto propio + explicacion de metas + apoyo al proyecto")
 
-    # Navegacion inferior: 6 lugares, "+" central 44x44 radio 8px verde suave, iconos 20px y etiquetas 11px
+    # Navegacion inferior: 6 lugares, "+" central 44x44 recto verde suave, iconos 20px y etiquetas 11px
     nav = page.evaluate("""() => {
       const bar = document.querySelector('.barra-inferior');
       const items = [...bar.querySelectorAll('.nav-item')];
@@ -53,32 +72,34 @@ with sync_playwright() as p:
       };
     }""")
     assert nav["cantidad"] == 6, nav
-    assert nav["etiquetas"] == ["Inicio", "Movimientos", "Fijos", "Ahorros", "Ajustes"], nav
-    assert nav["mas"] == [44, 44, "8px", "rgb(226, 241, 233)", "1px"], nav["mas"]
+    assert nav["etiquetas"] == ["Inicio", "Movimientos", "Presupuesto", "Ahorros", "Ajustes"], nav
+    assert nav["mas"] == [44, 44, "0px", "rgb(226, 241, 233)", "1px"], nav["mas"]
     assert nav["icono"] == 20 and nav["etiqueta"] == "11px" and nav["alto"] >= 44, nav
-    print("OK barra inferior 6 lugares + boton central 44px radio 8px verde suave")
+    print("OK barra inferior 6 lugares + boton central 44px recto verde suave")
 
-    # Alta manual desde el boton central
+    # Alta manual desde el boton central con formato de miles en vivo
     page.click('.barra-inferior [data-vista="movimientos"]')
     page.click("#nav-nuevo")
     page.fill("#m-monto", "12500")
+    assert page.input_value("#m-monto") == "12.500", page.input_value("#m-monto")
     page.fill("#m-comercio", "Superseis")
     assert page.input_value("#m-categoria") == "Alimentos"
     page.click("#guardar-manual")
     page.wait_for_selector("#vista-panel", state="visible")
     assert "₲ 12.500" in page.inner_text("#kpi-gastado"), page.inner_text("#kpi-gastado")
 
-    # Inicio solo disponible, gastado, ingresado y ultimos movimientos (sin grafico ni comparacion)
+    # Inicio: disponible, fijos del mes, gastado, ingresado y ultimos movimientos
     inicio = page.evaluate("""() => ({
-      visible: ['kpi-podes-gastar', 'kpi-gastado', 'kpi-ingresos', 'historial-reciente'].every(id => !!document.getElementById(id)?.offsetParent),
+      visible: ['kpi-podes-gastar', 'kpi-fijos', 'kpi-gastado', 'kpi-ingresos', 'historial-reciente'].every(id => !!document.getElementById(id)?.offsetParent),
       grafico: !!document.getElementById('grafico-barras')?.closest('#vista-panel'),
       comparacion: !!document.getElementById('kpi-comparacion')?.closest('#vista-panel'),
       filas: document.querySelectorAll('#historial-reciente tbody tr').length,
     })""")
     assert inicio == {"visible": True, "grafico": False, "comparacion": False, "filas": 1}, inicio
-    print("OK alta manual + categoria por reglas + formato ₲; Inicio solo con resumen y ultimos movimientos")
+    assert "Sin gastos fijos activos" in page.inner_text("#kpi-fijos-detalle")
+    print("OK alta manual + categoria por reglas + formato en vivo; Inicio con resumen de fijos y ultimos movimientos")
 
-    # Grafico y comparacion viven en la pestaña Resumen de Movimientos
+    # Grafico y comparacion viven en la pestana Resumen de Movimientos
     page.click('.barra-inferior [data-vista="movimientos"]')
     page.click('#tabs-mov [data-tab-mov="resumen"]')
     assert page.is_visible("#mov-resumen"), "Resumen debe verse dentro de Movimientos"
@@ -87,27 +108,80 @@ with sync_playwright() as p:
     assert page.locator("#serie-area path").count() >= 1
     page.click('#tabs-mov [data-tab-mov="lista"]')
     assert page.is_visible("#mov-lista") and "Superseis" in page.inner_text("#tabla-movimientos")
-    print("OK pestaña Resumen en Movimientos con comparacion, grafico y saldo proyectado")
+    print("OK pestana Resumen en Movimientos con comparacion, grafico y saldo proyectado")
 
-    # Fijo con auto-post
-    page.click('.barra-inferior [data-vista="fijos"]')
+    # Fijo con auto-post, categoria inline y recordatorio configurable
+    page.click('.barra-inferior [data-vista="presupuesto"]')
+    page.click('#tabs-presupuesto [data-subpresupuesto="fijos"]')
+    assert page.is_visible("#subvista-fijos")
     page.click("#nuevo-fijo")
     hoy = page.evaluate("new Date().getDate()")
     page.fill("#f-nombre", "Alquiler")
     page.fill("#f-monto", "250000")
+    assert page.input_value("#f-monto") == "250.000", page.input_value("#f-monto")
     page.fill("#f-dia", str(hoy))
     page.select_option("#f-tipo", "fijo")
+    # crear categoria personalizada desde el formulario
+    page.click("#f-toggle-categoria")
+    assert page.is_visible("#f-nueva-categoria-fila")
+    page.fill("#f-nueva-categoria-nombre", "Servicios")
+    page.click("#f-crear-categoria")
+    page.wait_for_selector("text=Categoría \"Servicios\" creada.")
+    assert page.input_value("#f-categoria") == "Servicios", page.input_value("#f-categoria")
+    assert page.is_hidden("#f-nueva-categoria-fila")
+    # recordatorio configurable: 3 dias antes
+    page.select_option("#f-aviso", "3")
     page.check("#f-autopost")
     page.click("#guardar-fijo")
     page.wait_for_selector("#lista-recurrentes >> text=Alquiler")
-    page.click('.barra-inferior [data-vista="ajustes"]')
-    page.fill("#aj-presupuesto", "300000")
-    page.locator("#aj-presupuesto").dispatch_event("change")
-    page.click('.barra-inferior [data-vista="fijos"]')
-    assert "₲ 250.000" in page.inner_text("#fijos-compromiso"), page.inner_text("#fijos-compromiso")
+    assert "Servicios" in page.inner_text("#lista-recurrentes")
+    assert "3 días antes" in page.inner_text("#lista-recurrentes")
+    print("OK fijo con categoria inline, recordatorio configurable y auto-post")
+
+    # Presupuesto como apartado propio: techo total + presupuesto por categoria
+    page.click('#tabs-presupuesto [data-subpresupuesto="presupuesto"]')
+    assert page.is_visible("#subvista-presupuesto")
+    page.fill("#presupuesto-total", "300000")
+    assert page.input_value("#presupuesto-total") == "300.000", page.input_value("#presupuesto-total")
+    page.locator("#presupuesto-total").dispatch_event("change")
+    page.wait_for_selector("text=Presupuesto actualizado.")
+    assert page.input_value("#presupuesto-total") == "300.000"
+    assert page.locator("#presupuesto-nueva-categoria option[value='Alimentos']").count() == 1
+    page.select_option("#presupuesto-nueva-categoria", "Alimentos")
+    page.fill("#presupuesto-nuevo-monto", "20000")
+    assert page.input_value("#presupuesto-nuevo-monto") == "20.000"
+    page.click("#crear-presupuesto")
+    page.wait_for_selector("#lista-presupuestos >> text=Alimentos")
+    assert "Gastado ₲ 12.500 de ₲ 20.000" in page.inner_text("#lista-presupuestos")
+    assert "Asignado: ₲ 20.000" in page.inner_text("#presupuesto-asignado")
+    # editar limite inline con formato en vivo
+    edit = page.locator('#lista-presupuestos [data-presupuesto-monto="Alimentos"]')
+    assert edit.input_value() == "20.000"
+    page.fill('#lista-presupuestos [data-presupuesto-monto="Alimentos"]', "30000")
+    assert edit.input_value() == "30.000"
+    edit.dispatch_event("change")
+    page.wait_for_selector("#lista-presupuestos >> text=de ₲ 30.000")
+    # quitar presupuesto por categoria
+    page.click('#lista-presupuestos [data-presupuesto-quitar="Alimentos"]')
+    page.wait_for_selector("text=Presupuesto quitado.")
+    assert "Todavía no creaste presupuestos por categoría" in page.inner_text("#lista-presupuestos")
+    # volver a crearlo para probar el resumen
+    page.select_option("#presupuesto-nueva-categoria", "Alimentos")
+    page.fill("#presupuesto-nuevo-monto", "20000")
+    page.click("#crear-presupuesto")
+    page.wait_for_selector("#lista-presupuestos >> text=Alimentos")
+    assert "₲ 300.000" in page.inner_text("#presupuesto-resumen-efectivo")
+    assert "₲ 250.000" in page.inner_text("#presupuesto-resumen-fijos")
+    assert "₲ 12.500" in page.inner_text("#presupuesto-resumen-variable")
+    assert "₲ 37.500" in page.inner_text("#presupuesto-resumen-disponible")
+    print("OK Presupuesto propio: techo total, resumen del mes y presupuestos por categoria (crear/editar/quitar)")
+
+    # Inicio muestra los fijos del mes y el disponible con ellos descontados
     page.click('.barra-inferior [data-vista="panel"]')
+    assert "₲ 250.000" in page.inner_text("#kpi-fijos"), page.inner_text("#kpi-fijos")
+    assert "1 fijo activo" in page.inner_text("#kpi-fijos-detalle"), page.inner_text("#kpi-fijos-detalle")
     assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar"), page.inner_text("#kpi-podes-gastar")
-    print("OK fijos + comprometido + 'Podés gastar hoy' descuenta fijos y gastos")
+    print("OK Inicio muestra fijos del mes y 'Disponible' descuenta fijos y gastos")
 
     # Sin duplicados al recargar
     page.reload(wait_until="networkidle")
@@ -117,6 +191,7 @@ with sync_playwright() as p:
       return reg.datos.movimientos.length;
     }""")
     assert n == 2, f"esperaba 2 movimientos sin duplicar auto-post, hubo {n}"
+    assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar")
     print("OK auto-post idempotente (sin duplicados tras recarga)")
 
     # Filtros y busqueda
@@ -142,6 +217,7 @@ with sync_playwright() as p:
     color_ingreso = page.evaluate("getComputedStyle(document.querySelector('#selector-tipo .ingreso')).color")
     assert color_egreso == "rgb(163, 45, 45)" and color_ingreso == "rgb(59, 109, 17)", (color_egreso, color_ingreso)
     page.fill("#m-monto", "50000")
+    assert page.input_value("#m-monto") == "50.000"
     page.fill("#m-comercio", "Sueldo")
     page.fill("#m-fecha", page.evaluate("new Date().toISOString().slice(0, 10)"))
     page.click("#guardar-manual")
@@ -149,7 +225,7 @@ with sync_playwright() as p:
     assert "₲ 50.000" in page.inner_text("#kpi-ingresos"), page.inner_text("#kpi-ingresos")
     print("OK selector Egreso (rojo, por defecto) / Ingreso (verde) + categorias de ingreso + guardar ingreso")
 
-    # Estetica: plano, bordes 1px, radios 6/14, Inter 400/500, 20px monto grande, tabular-nums
+    # Estetica: plana, bordes 1px, recta (radios 0px), Inter 400/500, 20px monto grande, tabular-nums
     estilo = page.evaluate("""() => {
       const cs = (sel) => getComputedStyle(document.querySelector(sel));
       const card = cs('.card'), input = cs('.input'), btn = cs('.btn-primario');
@@ -164,15 +240,15 @@ with sync_playwright() as p:
         sombras: visibles.filter(e => getComputedStyle(e).boxShadow !== 'none').length,
       };
     }""")
-    assert estilo["card"] == ["1px", "solid", "14px", "none"], estilo["card"]
-    assert estilo["input"] == ["1px", "solid", "6px"], estilo["input"]
-    assert estilo["btn"] == ["1px", "solid", "6px"], estilo["btn"]
+    assert estilo["card"] == ["1px", "solid", "0px", "none"], estilo["card"]
+    assert estilo["input"] == ["1px", "solid", "0px"], estilo["input"]
+    assert estilo["btn"] == ["1px", "solid", "0px"], estilo["btn"]
     assert estilo["monto"] == "20px", estilo["monto"]
     assert set(estilo["pesos"]) <= {"400", "500"}, estilo["pesos"]
     assert estilo["gradientes"] == 0 and estilo["sombras"] == 0, estilo
     tabular = page.evaluate("getComputedStyle(document.querySelector('#kpi-gastado')).fontVariantNumeric")
     assert "tabular-nums" in tabular, tabular
-    print("OK estetica: plano, bordes 1px, radios 6/14, pesos 400/500, monto 20px, sin sombras/gradientes, tabular-nums")
+    print("OK estetica: plano, bordes 1px, recta (radios 0px), pesos 400/500, monto 20px, sin sombras/gradientes, tabular-nums")
 
     # Personalizacion
     page.click("#alternar-modo")

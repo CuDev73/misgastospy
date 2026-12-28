@@ -1,7 +1,10 @@
-import { $, aviso, reducirImagen, gs, actualizarAvisoReservas } from './ui.js';
+import {
+  $, aviso, reducirImagen, gs, actualizarAvisoReservas,
+  instalarFormatoDinero, parsearMonto, ponerMonto, etiquetaAviso,
+} from './ui.js';
 import { app, guardar, desbloquear } from './estado.js';
 import {
-  agregarMovimiento, detectarDuplicado, diaDePago, estadoInicial, hoyISO, sugerirCategoria, uuid,
+  agregarMovimiento, detectarDuplicado, estadoInicial, hoyISO, sugerirCategoria, uuid,
   crearCategoria, eliminarCategoria, contarReferencias, todasCategorias, obtenerCategorias,
   renombrarCategoria, fusionarCategorias, validarMovimientoImportado, validarRecurrenteImportado,
   excesoReserva, disponibleActual, reservaTotal,
@@ -15,15 +18,19 @@ import { aplicarApariencia, pintarPaletas } from './apariencia.js';
 import { mostrarVista } from './navegacion.js';
 import {
   abrirAlta, actualizarCoherenciaTicket, alternarEscanerQR, aplicarTipoManual,
-  detenerEscanerQR, mostrarQR, mostrarTabMov, pintarQRCrudo, renderMovimientos, llenarCategorias,
+  detenerEscanerQR, mostrarQR, mostrarTabMov, pintarQRCrudo, renderMovimientos,
+  llenarCategorias, llenarCategoriasFijo,
 } from './vistas/movimientos.js';
 import { renderResumen } from './vistas/resumen.js';
-import { renderFijos, etiquetaDiaFijo } from './vistas/fijos.js';
+import { renderFijos, etiquetaDiaFijo, actualizarBotonAvisos } from './vistas/fijos.js';
+import { renderPresupuesto } from './vistas/presupuesto.js';
 import { exportarCSV, exportarJSON, sincronizarAjustes, renderizarCategoriasAdmin } from './vistas/ajustes.js';
 import { renderAhorros, renderDetalleMeta } from './vistas/ahorros.js';
 import { mostrarOnboarding } from './vistas/onboarding.js';
 import { procesarTicket } from './ocr.js';
 import { leerQR, parsearQRKuDE } from './qr.js';
+import { compartirApp } from './apoyo.js';
+import { solicitarYProbarRecordatorios } from './recordatorios.js';
 
 function debounce(fn, ms = 400) {
   let t = null;
@@ -77,6 +84,56 @@ function sincronizarCamposFijo() {
     if (dia.value === '') dia.value = '5';
   }
   $('campo-cada-dias').classList.toggle('oculto', frecuencia !== 'cada_x_dias');
+}
+
+function seleccionarAvisoFijo(valor) {
+  const sel = $('f-aviso');
+  const v = String(valor ?? 1);
+  if (![...sel.options].some((o) => o.value === v)) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.dataset.extra = '1';
+    opt.textContent = etiquetaAviso(Number(v));
+    sel.appendChild(opt);
+  }
+  sel.value = v;
+}
+
+function limpiarAvisoFijoExtra() {
+  const sel = $('f-aviso');
+  sel.querySelectorAll('option[data-extra]').forEach((o) => o.remove());
+  sel.value = '1';
+}
+
+function resetCategoriaInline() {
+  $('f-nueva-categoria-fila').classList.add('oculto');
+  $('f-nueva-categoria-nombre').value = '';
+  $('f-toggle-categoria').textContent = '＋ Nueva';
+}
+
+async function crearCategoriaDesdeFijo() {
+  const btn = $('f-crear-categoria');
+  if (btn.disabled) return;
+  const nombre = $('f-nueva-categoria-nombre').value.trim();
+  if (!nombre) return aviso('Ingresá un nombre para la categoría.');
+  const tipo = $('f-tipo').value === 'ingreso' ? 'ingreso' : 'gasto';
+  const sim = structuredClone(app.estado);
+  const cat = crearCategoria(sim, nombre, tipo);
+  if (!cat) return aviso('Ya existe una categoría con ese nombre.');
+  btn.disabled = true;
+  try {
+    await guardar(sim);
+    app.estado = sim;
+    renderizarCategoriasAdmin();
+    sincronizarAjustes();
+    llenarCategorias();
+    llenarCategoriasFijo(cat.nombre);
+    resetCategoriaInline();
+    aviso(`Categoría "${cat.nombre}" creada.`);
+  } catch (err) {
+    console.error(err);
+    aviso('No se pudo crear la categoría.');
+  } finally { btn.disabled = false; }
 }
 
 // Listeners para la administración de categorías (renombrar, icono, color, activar/desactivar, borrar).
@@ -216,7 +273,7 @@ function abrirFormMeta(meta = null) {
   if (meta) {
     $('meta-id').value = meta.id;
     $('meta-nombre').value = meta.nombre || '';
-    $('meta-objetivo').value = meta.objetivo || '';
+    ponerMonto($('meta-objetivo'), meta.objetivo || 0);
     $('meta-modo').value = meta.modo || 'seguimiento';
     $('meta-fecha').value = meta.fechaObjetivo || '';
     $('meta-icono').value = meta.icono || '';
@@ -258,13 +315,13 @@ function enlazarAhorros() {
       if (!id) {
         const r = crearMeta(app.estado, {
           nombre: $('meta-nombre').value,
-          objetivo: Number($('meta-objetivo').value),
+          objetivo: parsearMonto($('meta-objetivo').value),
           modo: $('meta-modo').value,
           fechaObjetivo: $('meta-fecha').value || null,
           icono: $('meta-icono').value.trim() || null,
           color: $('meta-color').value || null,
           descripcion: $('meta-desc').value,
-          montoInicial: $('meta-inicial').value === '' ? null : Number($('meta-inicial').value),
+          montoInicial: $('meta-inicial').value.trim() === '' ? null : parsearMonto($('meta-inicial').value),
           fechaInicial: hoyISO(),
         });
         if (r.error) return aviso(r.error);
@@ -278,7 +335,7 @@ function enlazarAhorros() {
         const actual = metaPorId(app.estado, id);
         if (!actual) return aviso('La meta no existe.');
         const nombre = String($('meta-nombre').value || '').trim();
-        const objetivo = Number($('meta-objetivo').value);
+        const objetivo = parsearMonto($('meta-objetivo').value);
         if (!nombre) return aviso('El nombre de la meta no puede estar vacío.');
         if (!Number.isInteger(objetivo) || objetivo <= 0) return aviso('El objetivo debe ser un entero mayor a cero.');
         const duplicada = (app.estado.metasAhorro || []).some((m) => m.id !== id && String(m.nombre || '').trim().toLowerCase() === nombre.toLowerCase());
@@ -320,7 +377,7 @@ function enlazarAhorros() {
     try {
       const r = registrarOperacion(app.estado, {
         metaId, tipo,
-        monto: Number($('meta-op-monto').value),
+        monto: parsearMonto($('meta-op-monto').value),
         fecha: $('meta-op-fecha').value || hoyISO(),
         descripcion: $('meta-op-desc').value,
       });
@@ -494,7 +551,7 @@ function enlazarAhorros() {
     const meta = metaPorId(app.estado, app.metaSeleccionada);
     if (!meta) return;
     const destinoId = $('meta-transferir-normal-destino').value;
-    const monto = Number($('meta-transferir-normal-monto').value);
+    const monto = parsearMonto($('meta-transferir-normal-monto').value);
     if (!destinoId) return aviso('Elegí una meta destino.');
     if (!Number.isInteger(monto) || monto <= 0) return aviso('Ingresá un monto entero mayor a cero.');
     const destino = metaPorId(app.estado, destinoId);
@@ -554,7 +611,11 @@ function enlazarAhorros() {
 }
 
 export function enlazar(alTerminarDesbloqueo) {
-  document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => mostrarVista(b.dataset.vista)));
+  instalarFormatoDinero();
+  document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => {
+    const vista = b.dataset.vista;
+    mostrarVista(vista, vista === 'presupuesto' ? { subvista: 'presupuesto' } : undefined);
+  }));
   $('alternar-modo').addEventListener('click', async () => {
     app.estado.settings.modo = document.documentElement.dataset.modo === 'oscuro' ? 'claro' : 'oscuro';
     aplicarApariencia(app.estado);
@@ -595,7 +656,7 @@ export function enlazar(alTerminarDesbloqueo) {
   $('guardar-manual').addEventListener('click', async () => {
     const btn = $('guardar-manual');
     if (btn.disabled) return;
-    const monto = Number($('m-monto').value);
+    const monto = parsearMonto($('m-monto').value);
     if (!Number.isFinite(monto) || monto <= 0) return aviso('Ingresá un monto mayor a cero.');
     const categoria = $('m-categoria').value;
     if (!categoria) return aviso('Elegí una categoría (o activá alguna en Ajustes).');
@@ -661,7 +722,7 @@ export function enlazar(alTerminarDesbloqueo) {
         if (app.qrActual) {
           $('ticket-estado').textContent = 'QR KuDE leído; no se pudo leer texto del ticket. Revisá el total y completá el comercio.';
           $('t-fecha').value = app.qrActual.fecha || hoyISO();
-          $('t-total').value = app.qrActual.total;
+          ponerMonto($('t-total'), app.qrActual.total);
           actualizarCoherenciaTicket(null, app.qrActual);
           $('revision-ticket').classList.remove('oculto');
         } else {
@@ -673,7 +734,7 @@ export function enlazar(alTerminarDesbloqueo) {
       const qr = app.qrActual;
       $('t-comercio').value = r.comercio || '';
       $('t-fecha').value = qr?.fecha || r.fecha || hoyISO();
-      $('t-total').value = qr?.total ?? r.total ?? '';
+      ponerMonto($('t-total'), qr?.total ?? r.total ?? 0);
       $('t-notas').value = r.items?.length ? r.items.join('\n') : r.texto.slice(0, 600);
       elegirCategoriaSugerida('t-categoria', `${r.comercio || ''} ${r.items?.join(' ') || ''}`, 'gasto');
       actualizarCoherenciaTicket(r, qr);
@@ -705,7 +766,7 @@ export function enlazar(alTerminarDesbloqueo) {
   $('guardar-ticket').addEventListener('click', async () => {
     const btn = $('guardar-ticket');
     if (btn.disabled) return;
-    const monto = Number($('t-total').value);
+    const monto = parsearMonto($('t-total').value);
     if (!Number.isFinite(monto) || monto <= 0) return aviso('Confirmá el total antes de guardar.');
     const categoria = $('t-categoria').value;
     if (!categoria) return aviso('Elegí una categoría (o activá alguna en Ajustes).');
@@ -744,20 +805,35 @@ export function enlazar(alTerminarDesbloqueo) {
     $('f-dia').value = '5'; $('f-cada-dias').value = '30';
     $('f-comercio').value = ''; $('f-notas').value = '';
     $('f-autopost').checked = false; $('f-activo').checked = true;
-    $('f-categoria').selectedIndex = 0;
-    $('titulo-fijo').textContent = 'Nuevo recurrente';
+    llenarCategoriasFijo();
+    limpiarAvisoFijoExtra();
+    resetCategoriaInline();
+    $('titulo-fijo').textContent = 'Nuevo gasto fijo';
     sincronizarCamposFijo();
     $('panel-fijo').classList.remove('oculto');
     $('panel-fijo').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('cerrar-fijo').addEventListener('click', () => $('panel-fijo').classList.add('oculto'));
   $('f-frecuencia').addEventListener('change', sincronizarCamposFijo);
+  $('f-tipo').addEventListener('change', () => llenarCategoriasFijo());
+  $('f-toggle-categoria').addEventListener('click', () => {
+    const fila = $('f-nueva-categoria-fila');
+    const abrir = fila.classList.contains('oculto');
+    fila.classList.toggle('oculto', !abrir);
+    $('f-toggle-categoria').textContent = abrir ? 'Cancelar' : '＋ Nueva';
+    if (abrir) $('f-nueva-categoria-nombre').focus();
+    else $('f-nueva-categoria-nombre').value = '';
+  });
+  $('f-crear-categoria').addEventListener('click', crearCategoriaDesdeFijo);
+  $('f-nueva-categoria-nombre').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); crearCategoriaDesdeFijo(); }
+  });
   $('guardar-fijo').addEventListener('click', async () => {
     const btn = $('guardar-fijo');
     if (btn.disabled) return;
     const nombre = $('f-nombre').value.trim();
-    const monto = Number($('f-monto').value);
-    if (!nombre || !Number.isFinite(monto) || monto <= 0) return aviso('Completá nombre y monto.');
+    const monto = parsearMonto($('f-monto').value);
+    if (!nombre || !Number.isInteger(monto) || monto <= 0) return aviso('Completá nombre y costo del pago.');
     const frecuencia = $('f-frecuencia').value;
     const diaPago = Number($('f-dia').value);
     const cadaXdias = Math.round(Number($('f-cada-dias').value));
@@ -771,13 +847,17 @@ export function enlazar(alTerminarDesbloqueo) {
       return aviso('El día de pago debe estar entre 1 y 31 (o -1 para el último día).');
     }
     const categoria = $('f-categoria').value;
-    if (!categoria) return aviso('Elegí una categoría (o activá alguna en Ajustes).');
+    if (!categoria) return aviso('Elegí una categoría (o creá una nueva).');
+    const avisoDias = Number($('f-aviso').value);
+    if (!Number.isInteger(avisoDias) || avisoDias < -1 || avisoDias > 365) {
+      return aviso('Elegí un recordatorio de pago válido.');
+    }
     const id = $('f-id').value || uuid();
     const existente = app.estado.recurrentes.find((r) => r.id === id);
     const datos = {
       id, nombre, tipo: $('f-tipo').value, monto: Math.round(monto), categoria,
       comercio: $('f-comercio').value.trim(), frecuencia,
-      diaPago, autoPost: $('f-autopost').checked,
+      diaPago, avisoDias, autoPost: $('f-autopost').checked,
       activo: $('f-activo').checked, notas: $('f-notas').value.trim(),
       creadoEn: existente?.creadoEn || hoyISO(),
     };
@@ -805,13 +885,15 @@ export function enlazar(alTerminarDesbloqueo) {
     const r = app.estado.recurrentes.find((x) => x.id === id);
     if (!r) return;
     if (b.dataset.editar) {
-      $('f-id').value = r.id; $('f-nombre').value = r.nombre; $('f-monto').value = r.monto;
+      $('f-id').value = r.id; $('f-nombre').value = r.nombre; ponerMonto($('f-monto'), r.monto);
       $('f-tipo').value = r.tipo; $('f-frecuencia').value = r.frecuencia; $('f-dia').value = r.diaPago;
       $('f-cada-dias').value = r.cadaXdias || 30;
       $('f-comercio').value = r.comercio || '';
-      asegurarOpcionCategoria($('f-categoria'), r.categoria);
+      llenarCategoriasFijo(r.categoria || 'Otro');
+      seleccionarAvisoFijo(r.avisoDias ?? 1);
+      resetCategoriaInline();
       $('f-notas').value = r.notas || ''; $('f-autopost').checked = !!r.autoPost; $('f-activo').checked = !!r.activo;
-      $('titulo-fijo').textContent = 'Editar recurrente';
+      $('titulo-fijo').textContent = 'Editar gasto fijo';
       sincronizarCamposFijo();
       $('panel-fijo').classList.remove('oculto');
       $('panel-fijo').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -854,17 +936,131 @@ export function enlazar(alTerminarDesbloqueo) {
     } finally { if (b.isConnected) b.disabled = false; }
   });
   $('activar-avisos').addEventListener('click', async () => {
-    if (!('Notification' in window)) return aviso('Este navegador no admite avisos locales.');
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return aviso('Avisos no habilitados.');
-    const hoy = Number(hoyISO().slice(8, 10));
-    const prox = app.estado.recurrentes.filter((r) => r.activo && r.tipo !== 'ingreso' &&
-      diaDePago(r, new Date().getFullYear(), new Date().getMonth() + 1) - hoy <= 2 &&
-      diaDePago(r, new Date().getFullYear(), new Date().getMonth() + 1) >= hoy);
-    new Notification(app.estado.settings.nombre || 'Mis gastos', {
-      body: prox.length ? `Próximos vencimientos: ${prox.map((r) => r.nombre).join(', ')}.` : 'Avisos activados para los próximos vencimientos.',
-    });
-    aviso('Avisos activados (se muestran al abrir la app).');
+    const btn = $('activar-avisos');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const r = await solicitarYProbarRecordatorios(app.estado);
+      if (!r.ok) {
+        if (r.motivo === 'sin-soporte') aviso('Este navegador no admite avisos locales.');
+        else if (r.motivo === 'denegado') aviso('Avisos no habilitados. Podés permitirlos desde la configuración del navegador.');
+        else aviso('No se pudieron activar los recordatorios.');
+      } else {
+        aviso(r.pendientes.length
+          ? 'Recordatorios activados. Te avisamos cuando se acerquen los vencimientos.'
+          : 'Recordatorios activados.');
+      }
+    } catch (err) {
+      console.error(err);
+      aviso('No se pudieron activar los recordatorios.');
+    } finally {
+      actualizarBotonAvisos();
+    }
+  });
+
+  /* Presupuesto */
+  document.querySelectorAll('#tabs-presupuesto [data-subpresupuesto]').forEach((b) => {
+    b.addEventListener('click', () => mostrarVista('presupuesto', { subvista: b.dataset.subpresupuesto }));
+  });
+  $('presupuesto-ir-fijos').addEventListener('click', () => mostrarVista('presupuesto', { subvista: 'fijos' }));
+  $('presupuesto-total').addEventListener('change', async (e) => {
+    const nuevo = Math.max(0, parsearMonto(e.target.value));
+    const sim = structuredClone(app.estado);
+    sim.settings.presupuesto = nuevo;
+    const excesoAntes = reservaTotal(app.estado) > 0 ? excesoReserva(app.estado) : 0;
+    const excesoDespues = reservaTotal(sim) > 0 ? excesoReserva(sim) : 0;
+    if (excesoDespues > excesoAntes) {
+      ponerMonto(e.target, app.estado.settings.presupuesto || 0);
+      return aviso(`No se puede aplicar ese presupuesto: quedarían ${gs(excesoDespues)} de reservas sin cubrir. Subí el presupuesto o liberá/convertí reservas.`);
+    }
+    try {
+      await guardar(sim);
+      app.estado = sim;
+      ponerMonto(e.target, nuevo);
+      renderPresupuesto();
+      if (excesoDespues > 0) aviso(`Presupuesto actualizado. Todavía faltan ${gs(excesoDespues)} para cubrir las reservas.`);
+      else aviso('Presupuesto actualizado.');
+    } catch (err) {
+      console.error(err);
+      ponerMonto(e.target, app.estado.settings.presupuesto || 0);
+      aviso('No se pudo guardar el presupuesto.');
+    }
+  });
+  $('crear-presupuesto').addEventListener('click', async () => {
+    const btn = $('crear-presupuesto');
+    if (btn.disabled) return;
+    const categoria = $('presupuesto-nueva-categoria').value;
+    const monto = parsearMonto($('presupuesto-nuevo-monto').value);
+    if (!categoria) return aviso('Elegí una categoría de gasto.');
+    if (!Number.isInteger(monto) || monto <= 0) return aviso('Ingresá un límite mensual mayor a cero.');
+    const sim = structuredClone(app.estado);
+    sim.settings.presupuestosCategoria ||= {};
+    sim.settings.presupuestosCategoria[categoria] = Math.round(monto);
+    btn.disabled = true;
+    try {
+      await guardar(sim);
+      app.estado = sim;
+      ponerMonto($('presupuesto-nuevo-monto'), 0);
+      renderPresupuesto();
+      aviso(`Presupuesto de ${categoria} creado.`);
+    } catch (err) {
+      console.error(err);
+      aviso('No se pudo guardar el presupuesto por categoría.');
+    } finally {
+      btn.disabled = !$('presupuesto-nueva-categoria').value;
+    }
+  });
+  $('lista-presupuestos').addEventListener('change', async (e) => {
+    const inp = e.target.closest('[data-presupuesto-monto]');
+    if (!inp || inp.disabled) return;
+    const categoria = inp.dataset.presupuestoMonto;
+    if (!categoria) return;
+    const monto = parsearMonto(inp.value);
+    if (!Number.isInteger(monto) || monto <= 0) {
+      renderPresupuesto();
+      return aviso('El límite debe ser mayor a cero. Usá Quitar si no querés presupuesto para esa categoría.');
+    }
+    const sim = structuredClone(app.estado);
+    sim.settings.presupuestosCategoria ||= {};
+    if (Math.round(Number(sim.settings.presupuestosCategoria[categoria] || 0)) === Math.round(monto)) {
+      ponerMonto(inp, monto);
+      return;
+    }
+    sim.settings.presupuestosCategoria[categoria] = Math.round(monto);
+    inp.disabled = true;
+    try {
+      await guardar(sim);
+      app.estado = sim;
+      renderPresupuesto();
+      aviso(`Límite de ${categoria} actualizado.`);
+    } catch (err) {
+      console.error(err);
+      renderPresupuesto();
+      aviso('No se pudo guardar el presupuesto por categoría.');
+    } finally {
+      if (inp.isConnected) inp.disabled = false;
+    }
+  });
+  $('lista-presupuestos').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-presupuesto-quitar]');
+    if (!btn || btn.disabled) return;
+    const categoria = btn.dataset.presupuestoQuitar;
+    if (!categoria) return;
+    if (!confirm(`¿Quitar el presupuesto de "${categoria}"?`)) return;
+    const sim = structuredClone(app.estado);
+    if (sim.settings.presupuestosCategoria) delete sim.settings.presupuestosCategoria[categoria];
+    btn.disabled = true;
+    try {
+      await guardar(sim);
+      app.estado = sim;
+      renderPresupuesto();
+      aviso('Presupuesto quitado.');
+    } catch (err) {
+      console.error(err);
+      aviso('No se pudo quitar el presupuesto.');
+    } finally {
+      if (btn.isConnected) btn.disabled = false;
+    }
   });
 
   /* Ajustes */
@@ -897,23 +1093,24 @@ export function enlazar(alTerminarDesbloqueo) {
     } finally { sincronizarAjustes(); }
   });
   $('aj-ingreso').addEventListener('change', async (e) => {
-    const ingreso = Math.max(0, Math.round(Number(e.target.value) || 0));
-    e.target.value = ingreso || '';
+    const ingreso = Math.max(0, parsearMonto(e.target.value));
+    ponerMonto(e.target, ingreso);
     const sim = structuredClone(app.estado);
     sim.settings.ingresoMensual = ingreso;
     const excesoAntes = reservaTotal(app.estado) > 0 ? excesoReserva(app.estado) : 0;
     const excesoDespues = reservaTotal(sim) > 0 ? excesoReserva(sim) : 0;
     if (excesoDespues > excesoAntes) {
-      e.target.value = app.estado.settings.ingresoMensual || '';
+      ponerMonto(e.target, app.estado.settings.ingresoMensual || 0);
       return aviso(`No se puede aplicar ese ingreso: quedarían ${gs(excesoDespues)} de reservas sin cubrir.`);
     }
     try {
       await guardar(sim);
       app.estado = sim;
+      ponerMonto(e.target, ingreso);
       aviso('Ingreso mensual actualizado.');
     } catch (err) {
       console.error(err);
-      e.target.value = app.estado.settings.ingresoMensual || '';
+      ponerMonto(e.target, app.estado.settings.ingresoMensual || 0);
       aviso('No se pudo guardar el ingreso.');
     }
   });
@@ -953,39 +1150,6 @@ export function enlazar(alTerminarDesbloqueo) {
   $('quitar-icono').addEventListener('click', async () => {
     app.estado.settings.icono = null; aplicarApariencia(app.estado);
     try { await guardar(); } catch (err) { console.error(err); }
-  });
-  $('aj-presupuesto').addEventListener('change', async (e) => {
-    const nuevo = Math.max(0, Math.round(Number(e.target.value) || 0));
-    const sim = structuredClone(app.estado);
-    sim.settings.presupuesto = nuevo;
-    const excesoAntes = reservaTotal(app.estado) > 0 ? excesoReserva(app.estado) : 0;
-    const excesoDespues = reservaTotal(sim) > 0 ? excesoReserva(sim) : 0;
-    if (excesoDespues > excesoAntes) {
-      e.target.value = app.estado.settings.presupuesto || '';
-      return aviso(`No se puede aplicar ese presupuesto: quedarían ${gs(excesoDespues)} de reservas sin cubrir. Subí el presupuesto o liberá/convertí reservas.`);
-    }
-    try {
-      await guardar(sim);
-      app.estado = sim;
-      if (excesoDespues > 0) aviso(`Presupuesto actualizado. Todavía faltan ${gs(excesoDespues)} para cubrir las reservas.`);
-    } catch (err) {
-      console.error(err);
-      e.target.value = app.estado.settings.presupuesto || '';
-      aviso('No se pudo guardar el presupuesto.');
-    }
-  });
-  $('presupuestos-categoria').addEventListener('change', async (e) => {
-    const cat = e.target.dataset.cat; if (!cat) return;
-    const sim = structuredClone(app.estado);
-    sim.settings.presupuestosCategoria ||= {};
-    sim.settings.presupuestosCategoria[cat] = Math.max(0, Math.round(Number(e.target.value) || 0));
-    try {
-      await guardar(sim);
-      app.estado = sim;
-    } catch (err) {
-      console.error(err);
-      aviso('No se pudo guardar el presupuesto por categoría.');
-    }
   });
   $('cat-nueva').addEventListener('click', async () => {
     const btn = $('cat-nueva');
@@ -1086,6 +1250,12 @@ export function enlazar(alTerminarDesbloqueo) {
     } finally { btn.disabled = false; }
   });
 
+  $('apoyo-compartir').addEventListener('click', () => {
+    compartirApp(app.estado).catch((err) => {
+      console.error(err);
+      aviso('No se pudo compartir el enlace.');
+    });
+  });
   $('exportar-json').addEventListener('click', exportarJSON);
   $('exportar-csv').addEventListener('click', exportarCSV);
   $('importar-disparar').addEventListener('click', () => $('importar-archivo').click());
@@ -1160,6 +1330,7 @@ export function enlazar(alTerminarDesbloqueo) {
   });
   enlazarCategoriasAdmin();
   enlazarAhorros();
+  actualizarBotonAvisos();
 
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (app.estado.settings.modo === 'sistema') aplicarApariencia(app.estado);
