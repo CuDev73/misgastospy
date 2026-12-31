@@ -20,6 +20,7 @@ test('formatearMiles y parsearMonto manejan puntos, ceros y límites', () => {
   assert.equal(formatearMiles('abc'), '');
   assert.equal(formatearMiles('1234567890123'), '123.456.789.012');
   assert.equal(parsearMonto('100.000'), 100000);
+  assert.equal(parsearMonto('Gs 1.250.000'), 1250000);
   assert.equal(parsearMonto('₲ 1.250.000'), 1250000);
   assert.equal(parsearMonto(''), 0);
   assert.equal(parsearMonto('0'), 0);

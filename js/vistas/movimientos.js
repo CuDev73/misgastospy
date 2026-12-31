@@ -61,24 +61,48 @@ export function aplicarTipoManual(tipo) {
     b.setAttribute('aria-pressed', activa ? 'true' : 'false');
   });
   $('m-categoria').innerHTML = (app.esIngreso ? opcionesCategorias(app.estado, 'ingreso') : opcionesCategorias(app.estado, 'gasto'));
+  if (!$('panel-alta').classList.contains('oculto') && !$('panel-manual').classList.contains('oculto')) {
+    $('titulo-alta').textContent = app.esIngreso ? 'Nuevo ingreso' : 'Nuevo egreso';
+  }
 }
 
-export function abrirAlta(tab) {
-  mostrarTabMov('lista');
+function pintarPestanasAlta(tab) {
+  const esTicket = tab === 'ticket';
+  document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.classList.toggle('activa', b.dataset.tab === (esTicket ? 'ticket' : 'manual')));
+  $('panel-manual').classList.toggle('oculto', esTicket);
+  $('panel-ticket').classList.toggle('oculto', !esTicket);
+  $('titulo-alta').textContent = esTicket ? 'Escanear ticket' : (app.esIngreso ? 'Nuevo ingreso' : 'Nuevo egreso');
+}
+
+export function mostrarTabAlta(tab) {
+  const esTicket = tab === 'ticket';
+  if (!esTicket) detenerEscanerQR();
+  pintarPestanasAlta(esTicket ? 'ticket' : 'manual');
+}
+
+export function abrirAlta(tab = 'manual', tipo = null) {
+  const esTicket = tab === 'ticket';
   $('panel-alta').classList.remove('oculto');
-  if (tab === 'manual') {
-    aplicarTipoManual('gasto');
+  document.documentElement.classList.add('con-modal');
+  if (!esTicket) {
+    aplicarTipoManual(tipo === 'ingreso' ? 'ingreso' : 'gasto');
+    $('m-monto').value = '';
+    $('m-comercio').value = '';
     $('m-fecha').value = hoyISO();
     $('m-comercio').dataset.tocado = '';
     const sugerida = sugerirCategoria($('m-comercio').value);
     const sel = $('m-categoria');
     if ([...sel.options].some((o) => o.value === sugerida)) sel.value = sugerida;
   }
-  document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.classList.toggle('activa', b.dataset.tab === tab));
-  $('panel-manual').classList.toggle('oculto', tab !== 'manual');
-  $('panel-ticket').classList.toggle('oculto', tab !== 'ticket');
-  $('titulo-alta').textContent = tab === 'ticket' ? 'Escanear ticket' : 'Nuevo movimiento';
-  $('panel-alta').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  pintarPestanasAlta(esTicket ? 'ticket' : 'manual');
+  const caja = $('panel-alta').querySelector('.modal-caja-alta');
+  if (caja) caja.scrollTop = 0;
+}
+
+export function cerrarAlta() {
+  detenerEscanerQR();
+  $('panel-alta').classList.add('oculto');
+  if (!document.querySelector('.modal-fondo:not(.oculto)')) document.documentElement.classList.remove('con-modal');
 }
 
 export function mostrarTabMov(tab) {

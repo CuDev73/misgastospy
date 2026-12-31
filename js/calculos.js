@@ -61,7 +61,7 @@ export function estadoInicial() {
     settings: {
       nombre: 'Mis gastos', modo: 'claro', paleta: 'quixotic', acento: '#e85d04',
       icono: null, presupuesto: 0, presupuestosCategoria: {}, pin: null,
-      usuario: '', ingresoMensual: 0, onboarding: false,
+      usuario: '', ingresoMensual: 0, onboarding: false, guiaCerrada: false,
     },
     movimientos: [],
     recurrentes: [],
@@ -95,6 +95,7 @@ export function normalizarEstado(datos) {
   } else {
     settings.onboarding = !!datos.settings.onboarding;
   }
+  settings.guiaCerrada = !!settings.guiaCerrada;
   return estado;
 }
 

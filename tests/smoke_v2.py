@@ -38,13 +38,32 @@ with sync_playwright() as p:
     }""")
     print("OK onboarding 4 pasos: nombre + ingreso formateado + presupuesto sugerido 80% + metas + se guarda")
 
-    # 5 secciones: Presupuesto incluye Pestana Presupuesto y Gastos fijos
-    for vista in ["panel", "movimientos", "presupuesto", "ahorros", "ajustes"]:
+    # Inicio limpio: sin botones repetidos y con Primeros pasos que se puede cerrar
+    page.wait_for_selector("#vista-panel:not(.oculto)")
+    assert page.is_visible("#panel-guia")
+    guia_texto = page.inner_text("#panel-guia").lower()
+    assert "botón naranja" in guia_texto and "egreso" in guia_texto and "ingreso" in guia_texto, guia_texto
+    assert page.locator('#panel-guia button:has-text("Cargar")').count() == 0
+    assert page.locator("#vista-panel >> text=Ver presupuesto").count() == 0
+    assert page.locator("#vista-panel >> text=Ver gastos fijos").count() == 0
+    assert page.locator("#vista-panel h2", has_text="Ingresos").count() == 1
+    page.click("#cerrar-primeros-pasos")
+    page.wait_for_selector("#panel-guia", state="hidden")
+    assert page.evaluate("""async () => {
+      const db = await new Promise(r=>{const q=indexedDB.open('gastos-local',1);q.onsuccess=()=>r(q.result)});
+      const reg = await new Promise(r=>{const q=db.transaction('estado','readonly').objectStore('estado').get('principal');q.onsuccess=()=>r(q.result)});
+      return reg.datos.settings.guiaCerrada === true;
+    }""")
+    print("OK Inicio limpio (sin accesos repetidos, 'Ingresos') y Primeros pasos cerrable y persistente")
+
+    # 6 lugares en la barra: Presupuesto y Gastos fijos separados; Ajustes en la cabecera
+    for vista in ["panel", "movimientos", "presupuesto", "fijos", "ahorros"]:
         page.click(f'.barra-inferior [data-vista="{vista}"]')
         assert page.is_visible(f"#vista-{vista}"), vista
         if vista == "presupuesto":
-            assert page.is_visible("#subvista-presupuesto") and page.is_hidden("#subvista-fijos")
-            assert page.is_hidden("#aj-presupuesto")
+            assert page.is_visible("#presupuesto-ir-fijos") and page.is_hidden("#aj-presupuesto")
+        if vista == "fijos":
+            assert page.is_visible("#nuevo-fijo") and page.is_visible("#lista-recurrentes")
         if vista == "ahorros":
             # La explicacion vive en el icono de ayuda global (modal), no en una tarjeta fija.
             assert page.locator("#ayuda-metas").count() == 0
@@ -53,15 +72,16 @@ with sync_playwright() as p:
             assert "meta de ahorro" in page.inner_text(".modal-caja").lower()
             page.click(".modal-caja [data-modal-ok]")
             page.wait_for_selector(".modal-caja", state="detached")
-        if vista == "ajustes":
-            assert page.is_visible("#apoyo-proyecto")
-            assert "apoyá el proyecto" in page.inner_text("#apoyo-proyecto").lower()
-            datos_apoyo = page.inner_text("#apoyo-metodos")
-            for dato in ["813467643", "81-3467643", "Jhoan Ramirez", "7007909", "+595961751338"]:
-                assert dato in datos_apoyo, (dato, datos_apoyo)
-            assert "otros bancos" in datos_apoyo
-            assert page.get_attribute("#apoyo-github", "href") == "https://github.com/CuDev73/misgastospy"
-    print("OK 5 secciones + Presupuesto propio + ayuda global de metas + apoyo por transferencia")
+    page.click("#abrir-ajustes")
+    assert page.is_visible("#vista-ajustes")
+    assert page.is_visible("#apoyo-proyecto")
+    assert "apoyá el proyecto" in page.inner_text("#apoyo-proyecto").lower()
+    datos_apoyo = page.inner_text("#apoyo-metodos")
+    for dato in ["813467643", "81-3467643", "Jhoan Ramirez", "7007909", "+595961751338"]:
+        assert dato in datos_apoyo, (dato, datos_apoyo)
+    assert "otros bancos" in datos_apoyo
+    assert page.get_attribute("#apoyo-github", "href") == "https://github.com/CuDev73/misgastospy"
+    print("OK 6 lugares + Presupuesto y Gastos fijos separados + Ajustes en cabecera + ayuda global + apoyo por transferencia")
 
     # Navegacion inferior: 6 lugares, "+" central 48x48 pixel-art, iconos 22px y etiquetas 11.5px
     nav = page.evaluate("""() => {
@@ -81,21 +101,27 @@ with sync_playwright() as p:
       };
     }""")
     assert nav["cantidad"] == 6, nav
-    assert nav["etiquetas"] == ["Inicio", "Movimientos", "Presupuesto", "Ahorros", "Ajustes"], nav
+    assert nav["etiquetas"] == ["Inicio", "Movimientos", "Anotar", "Presupuesto", "Fijos", "Ahorros"], nav
     assert nav["mas"] == [48, 48, "0px", "rgb(232, 93, 4)", "3px"], nav["mas"]
     assert nav["icono"] == 22 and nav["etiqueta"] == "11.5px" and nav["alto"] >= 44, nav
     print("OK barra inferior 6 lugares + boton central pixel-art 48px naranja")
 
-    # Alta manual desde el boton central con formato de miles en vivo
+    # Alta manual: boton + -> selector Egreso/Ingreso -> modal de alta con formato de miles en vivo
     page.click('.barra-inferior [data-vista="movimientos"]')
     page.click("#nav-nuevo")
+    page.wait_for_selector(".modal-caja")
+    assert "¿qué querés anotar?" in page.inner_text(".modal-caja").lower()
+    assert page.locator(".modal-caja [data-nuevo-tipo]").count() == 2
+    page.click('.modal-caja [data-nuevo-tipo="gasto"]')
+    page.wait_for_selector("#panel-alta:not(.oculto)")
+    assert page.input_value("#m-tipo") == "gasto"
     page.fill("#m-monto", "12500")
     assert page.input_value("#m-monto") == "12.500", page.input_value("#m-monto")
     page.fill("#m-comercio", "Superseis")
     assert page.input_value("#m-categoria") == "Alimentos"
     page.click("#guardar-manual")
     page.wait_for_selector("#vista-panel", state="visible")
-    assert "₲ 12.500" in page.inner_text("#kpi-gastado"), page.inner_text("#kpi-gastado")
+    assert "Gs 12.500" in page.inner_text("#kpi-gastado"), page.inner_text("#kpi-gastado")
 
     # Inicio: disponible, fijos del mes, gastado, ingresado y ultimos movimientos
     inicio = page.evaluate("""() => ({
@@ -119,10 +145,9 @@ with sync_playwright() as p:
     assert page.is_visible("#mov-lista") and "Superseis" in page.inner_text("#tabla-movimientos")
     print("OK pestana Resumen en Movimientos con comparacion, grafico y saldo proyectado")
 
-    # Fijo con auto-post, categoria inline y recordatorio configurable
-    page.click('.barra-inferior [data-vista="presupuesto"]')
-    page.click('#tabs-presupuesto [data-subpresupuesto="fijos"]')
-    assert page.is_visible("#subvista-fijos")
+    # Fijo en su propia vista, con auto-post, categoria inline y recordatorio configurable
+    page.click('.barra-inferior [data-vista="fijos"]')
+    assert page.is_visible("#vista-fijos")
     page.click("#nuevo-fijo")
     hoy = page.evaluate("new Date().getDate()")
     page.fill("#f-nombre", "Alquiler")
@@ -149,8 +174,9 @@ with sync_playwright() as p:
     print("OK fijo con categoria inline, recordatorio configurable y auto-post")
 
     # Presupuesto como apartado propio: techo total + presupuesto por categoria
-    page.click('#tabs-presupuesto [data-subpresupuesto="presupuesto"]')
-    assert page.is_visible("#subvista-presupuesto")
+    page.click('.barra-inferior [data-vista="presupuesto"]')
+    assert page.is_visible("#vista-presupuesto")
+    assert "¿para qué sirve?" in page.inner_text("#vista-presupuesto").lower()
     page.fill("#presupuesto-total", "300000")
     assert page.input_value("#presupuesto-total") == "300.000", page.input_value("#presupuesto-total")
     page.locator("#presupuesto-total").dispatch_event("change")
@@ -162,15 +188,15 @@ with sync_playwright() as p:
     assert page.input_value("#presupuesto-nuevo-monto") == "20.000"
     page.click("#crear-presupuesto")
     page.wait_for_selector("#lista-presupuestos >> text=Alimentos")
-    assert "Gastado ₲ 12.500 de ₲ 20.000" in page.inner_text("#lista-presupuestos")
-    assert "Asignado: ₲ 20.000" in page.inner_text("#presupuesto-asignado")
+    assert "Gastado Gs 12.500 de Gs 20.000" in page.inner_text("#lista-presupuestos")
+    assert "Asignado: Gs 20.000" in page.inner_text("#presupuesto-asignado")
     # editar limite inline con formato en vivo
     edit = page.locator('#lista-presupuestos [data-presupuesto-monto="Alimentos"]')
     assert edit.input_value() == "20.000"
     page.fill('#lista-presupuestos [data-presupuesto-monto="Alimentos"]', "30000")
     assert edit.input_value() == "30.000"
     edit.dispatch_event("change")
-    page.wait_for_selector("#lista-presupuestos >> text=de ₲ 30.000")
+    page.wait_for_selector("#lista-presupuestos >> text=de Gs 30.000")
     # quitar presupuesto por categoria (confirmacion con modal propio, no confirm nativo)
     page.click('#lista-presupuestos [data-presupuesto-quitar="Alimentos"]')
     page.wait_for_selector(".modal-caja")
@@ -183,17 +209,17 @@ with sync_playwright() as p:
     page.fill("#presupuesto-nuevo-monto", "20000")
     page.click("#crear-presupuesto")
     page.wait_for_selector("#lista-presupuestos >> text=Alimentos")
-    assert "₲ 300.000" in page.inner_text("#presupuesto-resumen-efectivo")
-    assert "₲ 250.000" in page.inner_text("#presupuesto-resumen-fijos")
-    assert "₲ 12.500" in page.inner_text("#presupuesto-resumen-variable")
-    assert "₲ 37.500" in page.inner_text("#presupuesto-resumen-disponible")
+    assert "Gs 300.000" in page.inner_text("#presupuesto-resumen-efectivo")
+    assert "Gs 250.000" in page.inner_text("#presupuesto-resumen-fijos")
+    assert "Gs 12.500" in page.inner_text("#presupuesto-resumen-variable")
+    assert "Gs 37.500" in page.inner_text("#presupuesto-resumen-disponible")
     print("OK Presupuesto propio: techo total, resumen del mes y presupuestos por categoria (crear/editar/quitar)")
 
     # Inicio muestra los fijos del mes y el disponible con ellos descontados
     page.click('.barra-inferior [data-vista="panel"]')
-    assert "₲ 250.000" in page.inner_text("#kpi-fijos"), page.inner_text("#kpi-fijos")
+    assert "Gs 250.000" in page.inner_text("#kpi-fijos"), page.inner_text("#kpi-fijos")
     assert "1 fijo activo" in page.inner_text("#kpi-fijos-detalle").lower(), page.inner_text("#kpi-fijos-detalle")
-    assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar"), page.inner_text("#kpi-podes-gastar")
+    assert "Gs 37.500" in page.inner_text("#kpi-podes-gastar"), page.inner_text("#kpi-podes-gastar")
     print("OK Inicio muestra fijos del mes y 'Disponible' descuenta fijos y gastos")
 
     # Sin duplicados al recargar
@@ -204,7 +230,7 @@ with sync_playwright() as p:
       return reg.datos.movimientos.length;
     }""")
     assert n == 2, f"esperaba 2 movimientos sin duplicar auto-post, hubo {n}"
-    assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar")
+    assert "Gs 37.500" in page.inner_text("#kpi-podes-gastar")
     print("OK auto-post idempotente (sin duplicados tras recarga)")
 
     # Filtros y busqueda
@@ -217,26 +243,34 @@ with sync_playwright() as p:
     assert "Alquiler" not in page.inner_text("#tabla-movimientos")
     print("OK filtros y busqueda")
 
-    # Selector Egreso/Ingreso: por defecto Egreso, categorias propias y colores
+    # Selector del boton +: Egreso (rojo) o Ingreso (verde); luego el modal con tipo preseleccionado
     page.click("#nav-nuevo")
-    assert page.get_attribute("#selector-tipo [data-tipo='gasto']", "class").find("activa") >= 0
-    assert page.get_attribute("#m-tipo", "value") == "gasto"
-    cat_egreso = page.locator("#m-categoria option").all_inner_texts()
-    assert "Alimentos" in cat_egreso and "Sueldo" not in cat_egreso, cat_egreso
-    color_egreso = page.evaluate("getComputedStyle(document.querySelector('#selector-tipo .egreso')).color")
-    page.click("#selector-tipo [data-tipo='ingreso']")
+    page.wait_for_selector(".modal-caja")
+    color_egreso = page.evaluate("getComputedStyle(document.querySelector('.opcion-nuevo.egreso')).borderLeftColor")
+    color_ingreso = page.evaluate("getComputedStyle(document.querySelector('.opcion-nuevo.ingreso')).borderLeftColor")
+    assert color_egreso == "rgb(189, 47, 37)" and color_ingreso == "rgb(35, 122, 59)", (color_egreso, color_ingreso)
+    page.click('.modal-caja [data-nuevo-tipo="ingreso"]')
+    page.wait_for_selector("#panel-alta:not(.oculto)")
+    assert page.input_value("#m-tipo") == "ingreso"
+    assert "ingreso" in page.inner_text("#titulo-alta").lower()
     cat_ingreso = page.locator("#m-categoria option").all_inner_texts()
     assert cat_ingreso == ["Sueldo", "Venta", "Otro ingreso"], cat_ingreso
-    color_ingreso = page.evaluate("getComputedStyle(document.querySelector('#selector-tipo .ingreso')).color")
-    assert color_egreso == "rgb(189, 47, 37)" and color_ingreso == "rgb(35, 122, 59)", (color_egreso, color_ingreso)
+    color_ingreso_sel = page.evaluate("getComputedStyle(document.querySelector('#selector-tipo .ingreso')).color")
+    assert color_ingreso_sel == "rgb(35, 122, 59)", color_ingreso_sel
+    page.click("#selector-tipo [data-tipo='gasto']")
+    cat_egreso = page.locator("#m-categoria option").all_inner_texts()
+    assert "Alimentos" in cat_egreso and "Sueldo" not in cat_egreso, cat_egreso
+    color_egreso_sel = page.evaluate("getComputedStyle(document.querySelector('#selector-tipo .egreso')).color")
+    assert color_egreso_sel == "rgb(189, 47, 37)", color_egreso_sel
+    page.click("#selector-tipo [data-tipo='ingreso']")
     page.fill("#m-monto", "50000")
     assert page.input_value("#m-monto") == "50.000"
     page.fill("#m-comercio", "Sueldo")
     page.fill("#m-fecha", page.evaluate("new Date().toISOString().slice(0, 10)"))
     page.click("#guardar-manual")
     page.wait_for_selector("#vista-panel", state="visible")
-    assert "₲ 50.000" in page.inner_text("#kpi-ingresos"), page.inner_text("#kpi-ingresos")
-    print("OK selector Egreso (rojo, por defecto) / Ingreso (verde) + categorias de ingreso + guardar ingreso")
+    assert "Gs 50.000" in page.inner_text("#kpi-ingresos"), page.inner_text("#kpi-ingresos")
+    print("OK boton + -> selector Egreso/Ingreso -> modal con tipo preseleccionado + categorias propias + guardar ingreso")
 
     # Estetica pixel-art cálida: bordes 2px, recta (radios 0px), sombras duras, sin gradientes,
     # fuentes pixel locales (Pixelify Sans / Press Start 2P / VT323) y monto grande de 36px.
@@ -278,7 +312,7 @@ with sync_playwright() as p:
     page.click("#alternar-modo")
     assert page.get_attribute("html", "data-modo") == "oscuro"
     assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ok').trim().toLowerCase()") == "#a6e86b"
-    page.click('.barra-inferior [data-vista="ajustes"]')
+    page.click('#abrir-ajustes')
     page.click('.paleta[data-paleta="vino"]')
     assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().toLowerCase()") == "#c46e6f"
     page.fill("#aj-nombre", "Control")
@@ -306,7 +340,7 @@ with sync_playwright() as p:
     page.fill("#pin-entrada", "1234")
     page.click('#form-desbloqueo button[type=submit]')
     page.wait_for_selector("#bloqueo", state="hidden", timeout=10000)
-    assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar"), f"tras desbloquear: {page.inner_text('#kpi-podes-gastar')}"
+    assert "Gs 37.500" in page.inner_text("#kpi-podes-gastar"), f"tras desbloquear: {page.inner_text('#kpi-podes-gastar')}"
     print("OK cifrado + rechaza clave incorrecta + abre con correcta + persiste")
 
     # Registro: el salt NO esta dentro del blob cifrado
@@ -319,7 +353,7 @@ with sync_playwright() as p:
     print("OK salt en metadatos (16 bytes), IV 12 bytes, blob cifrado")
 
     # Importar JSON (sin duplicar ids existentes)
-    page.click('.barra-inferior [data-vista="ajustes"]')
+    page.click('#abrir-ajustes')
     with page.expect_download() as j2:
         page.click("#exportar-json")
     ruta_json = j2.value.path()
@@ -336,13 +370,16 @@ with sync_playwright() as p:
     page.fill("#pin-entrada", "1234")
     page.click('#form-desbloqueo button[type=submit]')
     page.wait_for_selector("#bloqueo", state="hidden", timeout=10000)
-    assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar")
+    assert "Gs 37.500" in page.inner_text("#kpi-podes-gastar")
     print("OK offline: Service Worker sirve app shell y IndexedDB conserva datos")
     ctx.set_offline(False)
 
     # Alerta de duplicado por monto+fecha+comercio
     page.click('.barra-inferior [data-vista="movimientos"]')
     page.click("#nav-nuevo")
+    page.wait_for_selector(".modal-caja")
+    page.click('.modal-caja [data-nuevo-tipo="gasto"]')
+    page.wait_for_selector("#panel-alta:not(.oculto)")
     page.fill("#m-monto", "12500")
     page.fill("#m-comercio", "Superseis")
     page.click("#guardar-manual")

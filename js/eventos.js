@@ -18,10 +18,11 @@ import { escribirRegistro, leerRegistro } from './db.js';
 import { aplicarApariencia, pintarPaletas } from './apariencia.js';
 import { mostrarVista } from './navegacion.js';
 import {
-  abrirAlta, actualizarCoherenciaTicket, alternarEscanerQR, aplicarTipoManual,
-  detenerEscanerQR, mostrarQR, mostrarTabMov, pintarQRCrudo, renderMovimientos,
+  abrirAlta, cerrarAlta, actualizarCoherenciaTicket, alternarEscanerQR, aplicarTipoManual,
+  detenerEscanerQR, mostrarQR, mostrarTabAlta, mostrarTabMov, pintarQRCrudo, renderMovimientos,
   llenarCategorias, llenarCategoriasFijo,
 } from './vistas/movimientos.js';
+import { renderPanel } from './vistas/panel.js';
 import { renderResumen } from './vistas/resumen.js';
 import { renderFijos, etiquetaDiaFijo, actualizarBotonAvisos } from './vistas/fijos.js';
 import { renderPresupuesto } from './vistas/presupuesto.js';
@@ -861,8 +862,7 @@ export function enlazar(alTerminarDesbloqueo) {
     abrirAyuda(b.dataset.ayuda);
   });
   document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => {
-    const vista = b.dataset.vista;
-    mostrarVista(vista, vista === 'presupuesto' ? { subvista: 'presupuesto' } : undefined);
+    mostrarVista(b.dataset.vista);
   }));
   $('alternar-modo').addEventListener('click', async () => {
     app.estado.settings.modo = document.documentElement.dataset.modo === 'oscuro' ? 'claro' : 'oscuro';
@@ -870,20 +870,43 @@ export function enlazar(alTerminarDesbloqueo) {
     try { await guardar(); } catch (err) { console.error(err); }
   });
 
-  document.querySelectorAll('[data-accion="nuevo"]').forEach((b) => b.addEventListener('click', () => { mostrarVista('movimientos'); abrirAlta('manual'); }));
+  // El botón + primero pregunta si es egreso o ingreso; después abre el alta en modal.
+  function abrirSelectorNuevo() {
+    const modal = abrirModal({
+      titulo: '¿Qué querés anotar?',
+      html: `<p class="texto-small">Elegí una opción y se abre el formulario. Después podés cargarlo a mano o desde un ticket.</p>
+        <div class="selector-nuevo">
+          <button class="opcion-nuevo egreso" type="button" data-nuevo-tipo="gasto">
+            <span class="opcion-nuevo-ico"><span data-icono="egreso"></span></span>
+            <span class="opcion-nuevo-texto"><strong>Egreso</strong><small>Gasto o pago que hiciste</small></span>
+          </button>
+          <button class="opcion-nuevo ingreso" type="button" data-nuevo-tipo="ingreso">
+            <span class="opcion-nuevo-ico"><span data-icono="ingreso"></span></span>
+            <span class="opcion-nuevo-texto"><strong>Ingreso</strong><small>Plata que te entró</small></span>
+          </button>
+        </div>`,
+      ancho: 'modal-caja-chica',
+    });
+    modal.el.querySelectorAll('[data-nuevo-tipo]').forEach((b) => b.addEventListener('click', () => {
+      const tipo = b.dataset.nuevoTipo === 'ingreso' ? 'ingreso' : 'gasto';
+      modal.cerrar();
+      abrirAlta('manual', tipo);
+    }));
+  }
+  document.querySelectorAll('[data-accion="nuevo"]').forEach((b) => b.addEventListener('click', abrirSelectorNuevo));
   $('mov-escanear').addEventListener('click', () => abrirAlta('ticket'));
   document.querySelectorAll('#tabs-mov button').forEach((b) => b.addEventListener('click', () => mostrarTabMov(b.dataset.tabMov)));
-  $('cerrar-alta').addEventListener('click', () => {
-    detenerEscanerQR();
-    $('panel-alta').classList.add('oculto');
+  $('cerrar-alta').addEventListener('click', cerrarAlta);
+  $('panel-alta').addEventListener('click', (e) => { if (e.target === $('panel-alta')) cerrarAlta(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if ($('panel-alta').classList.contains('oculto')) return;
+    // Si hay otro modal encima (confirmaciones, ayuda), lo cierra primero ui.js.
+    if (document.querySelector('body > .modal-fondo:not(#panel-alta):not(.oculto)')) return;
+    e.preventDefault();
+    cerrarAlta();
   });
-  document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.tab !== 'ticket') detenerEscanerQR();
-    document.querySelectorAll('#pestañas-alta .tab-sup').forEach((x) => x.classList.toggle('activa', x === b));
-    $('panel-manual').classList.toggle('oculto', b.dataset.tab !== 'manual');
-    $('panel-ticket').classList.toggle('oculto', b.dataset.tab !== 'ticket');
-    $('titulo-alta').textContent = b.dataset.tab === 'ticket' ? 'Escanear ticket' : 'Nuevo movimiento';
-  }));
+  document.querySelectorAll('#pestañas-alta .tab-sup').forEach((b) => b.addEventListener('click', () => mostrarTabAlta(b.dataset.tab)));
   document.querySelectorAll('#toggle-ritmo button').forEach((b) => b.addEventListener('click', () => {
     app.ritmo = b.dataset.ritmo;
     document.querySelectorAll('#toggle-ritmo button').forEach((x) => x.classList.toggle('activa', x === b));
@@ -921,7 +944,7 @@ export function enlazar(alTerminarDesbloqueo) {
       await guardar(sim);
       app.estado = sim;
       $('m-monto').value = ''; $('m-comercio').value = ''; delete $('m-comercio').dataset.tocado;
-      $('panel-alta').classList.add('oculto');
+      cerrarAlta();
       mostrarVista('panel');
       aviso(detectarDuplicado(app.estado, mov) ? 'Guardado, pero coincide con un fijo auto-posteado: revisá si es duplicado.' : 'Guardado.');
     } catch (err) {
@@ -1037,7 +1060,7 @@ export function enlazar(alTerminarDesbloqueo) {
       $('revision-ticket').classList.add('oculto'); $('ticket-vista').classList.add('oculto');
       $('qr-crudo').classList.add('oculto'); $('ticket-cdc').classList.add('oculto');
       $('ticket-estado').textContent = ''; $('ticket-coherencia').textContent = '';
-      $('panel-alta').classList.add('oculto');
+      cerrarAlta();
       mostrarVista('panel');
       aviso(detectarDuplicado(app.estado, mov) ? 'Gasto guardado, pero coincide con un fijo: revisá si es duplicado.' : 'Gasto guardado.');
     } catch (err) {
@@ -1210,19 +1233,18 @@ export function enlazar(alTerminarDesbloqueo) {
   });
 
   /* Presupuesto */
-  document.querySelectorAll('#tabs-presupuesto [data-subpresupuesto]').forEach((b) => {
-    b.addEventListener('click', () => mostrarVista('presupuesto', { subvista: b.dataset.subpresupuesto }));
-  });
-  $('presupuesto-ir-fijos').addEventListener('click', () => mostrarVista('presupuesto', { subvista: 'fijos' }));
+  $('presupuesto-ir-fijos').addEventListener('click', () => mostrarVista('fijos'));
   $('presupuesto-ir-fijos-nuevo').addEventListener('click', () => {
-    mostrarVista('presupuesto', { subvista: 'fijos' });
+    mostrarVista('fijos');
     abrirNuevoFijo();
   });
-  $('acceso-ver-presupuesto').addEventListener('click', () => {
-    mostrarVista('presupuesto', { subvista: 'presupuesto' });
-    $('subvista-presupuesto').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('presupuesto-ir-categorias').addEventListener('click', () => {
+    mostrarVista('ajustes');
+    setTimeout(() => {
+      const card = $('card-categorias');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   });
-  $('acceso-ver-fijos').addEventListener('click', () => mostrarVista('presupuesto', { subvista: 'fijos' }));
   $('presupuesto-total').addEventListener('change', async (e) => {
     const nuevo = Math.max(0, parsearMonto(e.target.value));
     const sim = structuredClone(app.estado);
@@ -1372,6 +1394,18 @@ export function enlazar(alTerminarDesbloqueo) {
       console.error(err);
       ponerMonto(e.target, app.estado.settings.ingresoMensual || 0);
       aviso('No se pudo guardar el ingreso.');
+    }
+  });
+  $('cerrar-primeros-pasos').addEventListener('click', async () => {
+    const sim = structuredClone(app.estado);
+    sim.settings.guiaCerrada = true;
+    try {
+      await guardar(sim);
+      app.estado = sim;
+      renderPanel();
+    } catch (err) {
+      console.error(err);
+      aviso('No se pudo cerrar la guía.');
     }
   });
   $('btn-guia-inicial').addEventListener('click', () => {
@@ -1567,7 +1601,7 @@ export function enlazar(alTerminarDesbloqueo) {
       if (huerfanas) msg += ` ${huerfanas} operación(es) de ahorro huérfanas no se incorporaron.`;
       if (rotas) msg += ` ${rotas} transferencia(s) inconsistente(s) no se incorporaron.`;
       if (fusion.invalidosAhorro) msg += ` ${fusion.invalidosAhorro} registro(s) de ahorro inválido(s) ignorado(s).`;
-      if (reservaTotal(candidato) > 0 && exceso > 0) msg += ` Atención: hay ₲ ${exceso.toLocaleString('es-PY')} de reservas sin cubrir (inconsistencia a resolver).`;
+      if (reservaTotal(candidato) > 0 && exceso > 0) msg += ` Atención: hay ${gs(exceso)} de reservas sin cubrir (inconsistencia a resolver).`;
       aviso(msg);
     } catch (err) {
       console.error(err);
@@ -1588,6 +1622,7 @@ export function enlazar(alTerminarDesbloqueo) {
       aplicarApariencia(app.estado);
       actualizarAvisoReservas(app.estado);
       ['panel-alta', 'panel-fijo', 'panel-meta', 'panel-detalle-meta', 'revision-ticket'].forEach((id) => $(id)?.classList.add('oculto'));
+      if (!document.querySelector('.modal-fondo:not(.oculto)')) document.documentElement.classList.remove('con-modal');
       llenarCategorias(); sincronizarAjustes(); mostrarVista('panel'); aviso('Datos borrados.');
     } catch (err) {
       console.error(err);

@@ -48,7 +48,7 @@ with sync_playwright() as p:
     page.fill("#meta-modal-desc", "primer aporte")
     page.click(".modal-acciones [data-modal-ok]")
     page.wait_for_selector(".modal-caja", state="detached")
-    assert "₲ 20.000" in page.inner_text(".meta-card"), page.inner_text(".meta-card")
+    assert "Gs 20.000" in page.inner_text(".meta-card"), page.inner_text(".meta-card")
 
     # Retirar desde la tarjeta
     page.click("[data-meta-retirar]")
@@ -56,7 +56,7 @@ with sync_playwright() as p:
     page.fill("#meta-modal-monto", "5000")
     page.click(".modal-acciones [data-modal-ok]")
     page.wait_for_selector(".modal-caja", state="detached")
-    assert "₲ 15.000" in page.inner_text(".meta-card"), page.inner_text(".meta-card")
+    assert "Gs 15.000" in page.inner_text(".meta-card"), page.inner_text(".meta-card")
 
     # Ver / Editar: acciones de edición con iconos
     page.click("[data-meta-ver]")
@@ -109,11 +109,12 @@ with sync_playwright() as p:
     page.click('.barra-inferior [data-vista="presupuesto"]')
     page.click("#presupuesto-ir-fijos-nuevo")
     page.wait_for_selector("#panel-fijo:not(.oculto)")
-    assert page.is_visible("#subvista-fijos")
+    assert page.is_visible("#vista-fijos")
+    assert page.is_hidden("#vista-presupuesto")
     assert page.is_visible("#nuevo-fijo")
 
     # Apoyo: datos completos por transferencia y agradecimiento con aviso de GitHub
-    page.click('.barra-inferior [data-vista="ajustes"]')
+    page.click('#abrir-ajustes')
     texto = page.inner_text("#apoyo-metodos")
     for dato in ["Banco Familiar", "813467643", "81-3467643", "Jhoan Ramirez", "7007909", "+595961751338"]:
         assert dato.lower() in texto.lower(), (dato, texto)

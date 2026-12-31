@@ -3,7 +3,7 @@ import { icono } from './iconos.js';
 
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const gs = (n) => (n == null || Number.isNaN(Number(n)) ? '—' : '₲ ' + new Intl.NumberFormat('es-PY').format(Math.round(Number(n))));
+export const gs = (n) => (n == null || Number.isNaN(Number(n)) ? '—' : 'Gs ' + new Intl.NumberFormat('es-PY').format(Math.round(Number(n))));
 
 // Formato de miles en vivo para los campos de dinero: 100000 -> 100.000
 export function formatearMiles(valor) {
@@ -175,6 +175,7 @@ export function abrirModal({ titulo = '', html = '', acciones = '', onCerrar = n
     <div class="modal-cuerpo pila">${html}</div>
     ${acciones ? `<div class="modal-acciones">${acciones}</div>` : ''}
   </div>`;
+  pintarIconos(fondo);
   document.body.appendChild(fondo);
   document.documentElement.classList.add('con-modal');
   const api = { fondo, el: fondo.querySelector('.modal-caja'), cerrado: false };
@@ -183,7 +184,7 @@ export function abrirModal({ titulo = '', html = '', acciones = '', onCerrar = n
     api.cerrado = true;
     fondo.remove();
     if (modalActivo === api) modalActivo = null;
-    if (!document.querySelector('.modal-fondo')) document.documentElement.classList.remove('con-modal');
+    if (!document.querySelector('.modal-fondo:not(.oculto)')) document.documentElement.classList.remove('con-modal');
     try { if (typeof onCerrar === 'function') onCerrar(); } catch (err) { console.error(err); }
   };
   fondo.addEventListener('click', (e) => { if (e.target === fondo) api.cerrar(); });
@@ -267,8 +268,8 @@ export const AYUDAS = {
     html: `<p>Tu resumen del mes de un vistazo.</p>
       <ul class="lista-ayuda">
         <li><strong>Disponible del mes:</strong> presupuesto menos gastos fijos comprometidos y gastos variables.</li>
-        <li><strong>Gastado e ingresado:</strong> totales de los movimientos de este mes.</li>
-        <li><strong>Fijos del mes:</strong> cuánto se repite cada mes y acceso directo a Gastos fijos.</li>
+        <li><strong>Gastado e ingresos:</strong> totales de los movimientos de este mes.</li>
+        <li><strong>Fijos del mes:</strong> cuánto se te va en los pagos que se repiten; para verlos o editarlos entrá a <strong>Gastos fijos</strong> en la barra de abajo.</li>
         <li><strong>Últimos movimientos:</strong> los 5 registros más recientes.</li>
       </ul>`,
   },
@@ -276,7 +277,7 @@ export const AYUDAS = {
     titulo: 'Movimientos',
     html: `<p>Acá se guardan todos tus gastos e ingresos, a mano o desde un ticket.</p>
       <ul class="lista-ayuda">
-        <li>Usá el botón <strong>+</strong> para cargar un movimiento.</li>
+        <li>Tocá el botón naranja <strong>+</strong>: primero elegís <strong>Egreso</strong> o <strong>Ingreso</strong> y después se abre el formulario.</li>
         <li><strong>Ticket</strong> lee la foto en tu celular y te muestra los datos para revisar antes de guardar.</li>
         <li>La pestaña <strong>Resumen</strong> muestra la comparación con el mes anterior, el ritmo de gasto y el saldo proyectado.</li>
       </ul>`,
@@ -327,6 +328,7 @@ export const AYUDAS = {
   categorias: {
     titulo: 'Categorías',
     html: `<p>Las categorías agrupan tus gastos e ingresos. Podés renombrarlas, cambiarles el icono o color, activarlas o desactivarlas.</p>
+      <p>Viven en Ajustes porque se configuran cada tanto; igual las tenés a mano desde Presupuesto con el botón «Categorías».</p>
       <p>Una categoría desactivada sigue en el historial pero no aparece al cargar nuevos movimientos. Si una categoría se usa en movimientos o fijos no se puede borrar.</p>`,
   },
   apariencia: {
@@ -344,12 +346,13 @@ export const AYUDAS = {
       <p>Los cambios y mejoras se publican en la web de GitHub: <strong>cudev73.github.io/misgastospy</strong>.</p>`,
   },
   guia: {
-    titulo: 'Guía inicial',
+    titulo: 'Guía rápida',
     html: `<ol class="lista-ayuda">
-        <li>Cargá tu primer gasto o ingreso con el botón <strong>+</strong>.</li>
-        <li>Definí tu presupuesto mensual en <strong>Presupuesto</strong>.</li>
-        <li>Anotá tus gastos fijos en <strong>Presupuesto → Gastos fijos</strong>.</li>
+        <li>Para anotar algo tocá el botón naranja <strong>+</strong>: elegís <strong>Egreso</strong> o <strong>Ingreso</strong> y se abre el formulario.</li>
+        <li>En <strong>Presupuesto</strong> poné el techo mensual para tus gastos. Los gastos fijos salen de ese techo.</li>
+        <li>En <strong>Gastos fijos</strong> anotá alquiler, servicios o suscripciones que se repiten todos los meses.</li>
         <li>Si querés guardar para algo, creá una <strong>meta de ahorro</strong> en Ahorros.</li>
+        <li>Las categorías y el resto de la configuración están en <strong>Ajustes</strong> (icono de engranaje de arriba).</li>
       </ol>`,
   },
   instalar: {

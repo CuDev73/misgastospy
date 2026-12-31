@@ -49,5 +49,8 @@ export function renderPanel() {
     .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
     .slice(0, 5);
   $('historial-reciente').innerHTML = recientes.length ? tablaHtml(recientes, false) : '<p class="texto-small">Sin movimientos todavía.</p>';
-  $('panel-guia').classList.toggle('oculto', estado.movimientos.length > 0 || (estado.metasAhorro || []).length > 0);
+  $('panel-guia').classList.toggle(
+    'oculto',
+    !!estado.settings.guiaCerrada || estado.movimientos.length > 0 || (estado.metasAhorro || []).length > 0,
+  );
 }

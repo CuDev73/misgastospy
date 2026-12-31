@@ -7,31 +7,9 @@ import { renderFijos } from './vistas/fijos.js';
 import { sincronizarAjustes } from './vistas/ajustes.js';
 import { renderAhorros } from './vistas/ahorros.js';
 
-const VISTAS = ['panel', 'movimientos', 'presupuesto', 'ahorros', 'ajustes'];
+const VISTAS = ['panel', 'movimientos', 'presupuesto', 'fijos', 'ahorros', 'ajustes'];
 
-function pintarSubvistaPresupuesto() {
-  const sub = app.subvistaPresupuesto === 'fijos' ? 'fijos' : 'presupuesto';
-  app.subvistaPresupuesto = sub;
-  $('subvista-presupuesto').classList.toggle('oculto', sub !== 'presupuesto');
-  $('subvista-fijos').classList.toggle('oculto', sub !== 'fijos');
-  document.querySelectorAll('#tabs-presupuesto [data-subpresupuesto]').forEach((b) => {
-    const activa = b.dataset.subpresupuesto === sub;
-    b.classList.toggle('activa', activa);
-    b.setAttribute('aria-selected', activa ? 'true' : 'false');
-  });
-  if (sub === 'presupuesto') renderPresupuesto();
-  else renderFijos();
-}
-
-export function mostrarVista(vista, opciones = {}) {
-  // «fijos» es un acceso directo a Presupuesto → Gastos fijos.
-  if (vista === 'fijos') {
-    app.subvistaPresupuesto = 'fijos';
-    vista = 'presupuesto';
-  }
-  if (vista === 'presupuesto' && opciones.subvista) {
-    app.subvistaPresupuesto = opciones.subvista === 'fijos' ? 'fijos' : 'presupuesto';
-  }
+export function mostrarVista(vista) {
   if (!VISTAS.includes(vista)) vista = 'panel';
   const cambio = app.vistaActual !== vista;
   app.vistaActual = vista;
@@ -43,7 +21,8 @@ export function mostrarVista(vista, opciones = {}) {
   });
   if (vista === 'panel') renderPanel();
   if (vista === 'movimientos') { renderMovimientos(); mostrarTabMov(app.movTab); }
-  if (vista === 'presupuesto') pintarSubvistaPresupuesto();
+  if (vista === 'presupuesto') renderPresupuesto();
+  if (vista === 'fijos') renderFijos();
   if (vista === 'ahorros') renderAhorros();
   if (vista === 'ajustes') sincronizarAjustes();
 }
