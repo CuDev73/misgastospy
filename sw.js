@@ -1,4 +1,4 @@
-const CACHE = 'gastos-v20';
+const CACHE = 'gastos-v21';
 const SHELL = [
   './',
   './index.html',
@@ -32,12 +32,9 @@ const SHELL = [
   './assets/icon-512.png',
   './assets/apple-touch-icon.png',
   './assets/fonts/Inter-Variable.woff2',
-  './assets/fonts/PixelifySans-latin.woff2',
-  './assets/fonts/PixelifySans-latin-ext.woff2',
   './assets/fonts/PressStart2P-latin.woff2',
   './assets/fonts/VT323-latin.woff2',
   './assets/fonts/OFL-Inter.txt',
-  './assets/fonts/OFL-PixelifySans.txt',
   './assets/fonts/OFL-PressStart2P.txt',
   './assets/fonts/OFL-VT323.txt',
   './manifest.webmanifest',

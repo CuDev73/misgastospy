@@ -105,7 +105,7 @@ Mientras escribís un comercio (por ejemplo «Superseis»), la app te sugiere un
 - Si querés, podés activar una **contraseña** que cifra tus datos con AES-GCM. Ojo: si la olvidás, no se pueden recuperar.
 - **Respaldos:** en Ajustes podés exportar un **JSON** (para restaurar en otro dispositivo) y un **CSV** (con `;` y BOM, para abrir en una planilla). Importar un respaldo no duplica lo que ya tenés.
 - Si borrás los datos del navegador o cambiás de celular sin exportar antes, se pierden.
-- La única descarga externa es el motor OCR de Tesseract.js la primera vez que usás un ticket; después queda cacheado por el Service Worker para funcionar sin conexión. Todo lo demás (fuentes pixel, Inter, iconos, lector QR) viaja con la app.
+- La única descarga externa es el motor OCR de Tesseract.js la primera vez que usás un ticket; después queda cacheado por el Service Worker para funcionar sin conexión. Todo lo demás (Inter, fuentes pixel, iconos, lector QR) viaja con la app.
 
 ---
 
@@ -184,8 +184,8 @@ Las pruebas cubren formato de montos en guaraníes, presupuestos, categorías, a
 ### Estética y detalles
 
 - **Pixel-art retro cálida:** bordes de 2–3 px, esquinas rectas, sombras duras, fondo cuadriculado, botones que se hunden al tocar y tonos crema/amarillo/naranja/verde.
-- **Fuentes:** Pixelify Sans, Press Start 2P y VT323 (con Inter de respaldo), todas OFL y guardadas en `assets/fonts/`.
-- **Iconos:** 29 iconos pixel-art de 24×24 en `js/iconos.js`; se pintan en cualquier `<span data-icono="...">`.
+- **Fuentes:** Inter para textos, ayudas, botones y formularios (así se lee limpio), Press Start 2P para títulos y etiquetas pixel, y VT323 para montos, números y la barra inferior. Todas OFL y guardadas en `assets/fonts/`.
+- **Iconos:** 29 iconos pixel-art de 24×24 en `js/iconos.js`; se pintan en cualquier `<span data-icono="...">`. Fijos es una estrella y Ahorros una carita de cerdito cuadrada estilo Minecraft (el icono de la app instalada es esa misma carita sobre naranja).
 - **Navegación:** en el celular, barra inferior con 6 lugares (Inicio, Movimientos, «+», Presupuesto, Fijos, Ahorros); Ajustes está en el engranaje de arriba. En pantallas grandes se usa un riel lateral.
 - **Modos:** claro, oscuro o según el sistema, con cuatro paletas cálidas o color propio.
 - **Modal de alta y ayuda:** todos los diálogos son propios (nada de `confirm()` ni `prompt()` del navegador).

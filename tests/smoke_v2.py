@@ -83,7 +83,7 @@ with sync_playwright() as p:
     assert page.get_attribute("#apoyo-github", "href") == "https://github.com/CuDev73/misgastospy"
     print("OK 6 lugares + Presupuesto y Gastos fijos separados + Ajustes en cabecera + ayuda global + apoyo por transferencia")
 
-    # Navegacion inferior: 6 lugares, "+" central 48x48 pixel-art, iconos 22px y etiquetas 11.5px
+    # Navegacion inferior: 6 lugares, "+" central 48x48 pixel-art, iconos 22px y etiquetas VT323 16px
     nav = page.evaluate("""() => {
       const bar = document.querySelector('.barra-inferior');
       const items = [...bar.querySelectorAll('.nav-item')];
@@ -97,13 +97,14 @@ with sync_playwright() as p:
         mas: [Math.round(mas.getBoundingClientRect().width), Math.round(mas.getBoundingClientRect().height), csMas.borderRadius, csMas.backgroundColor, csMas.borderTopWidth],
         icono: Math.round(ico.getBoundingClientRect().width),
         etiqueta: getComputedStyle(item).fontSize,
+        familia: getComputedStyle(item).fontFamily,
         alto: item.getBoundingClientRect().height,
       };
     }""")
     assert nav["cantidad"] == 6, nav
     assert nav["etiquetas"] == ["Inicio", "Movimientos", "Anotar", "Presupuesto", "Fijos", "Ahorros"], nav
     assert nav["mas"] == [48, 48, "0px", "rgb(232, 93, 4)", "3px"], nav["mas"]
-    assert nav["icono"] == 22 and nav["etiqueta"] == "11.5px" and nav["alto"] >= 44, nav
+    assert nav["icono"] == 22 and nav["etiqueta"] == "16px" and "VT323" in nav["familia"] and nav["alto"] >= 44, nav
     print("OK barra inferior 6 lugares + boton central pixel-art 48px naranja")
 
     # Alta manual: boton + -> selector Egreso/Ingreso -> modal de alta con formato de miles en vivo
@@ -273,7 +274,8 @@ with sync_playwright() as p:
     print("OK boton + -> selector Egreso/Ingreso -> modal con tipo preseleccionado + categorias propias + guardar ingreso")
 
     # Estetica pixel-art cálida: bordes 2px, recta (radios 0px), sombras duras, sin gradientes,
-    # fuentes pixel locales (Pixelify Sans / Press Start 2P / VT323) y monto grande de 36px.
+    # fuentes locales legibles (Inter para textos/controles, Press Start 2P títulos, VT323 números)
+    # y monto grande de 36px.
     estilo = page.evaluate("""() => {
       const cs = (sel) => getComputedStyle(document.querySelector(sel));
       const card = cs('.card'), input = cs('.input'), btn = cs('.btn-primario');
@@ -287,7 +289,7 @@ with sync_playwright() as p:
         gradientes: visibles.filter(e => getComputedStyle(e).backgroundImage !== 'none').length,
         sombras: visibles.filter(e => getComputedStyle(e).boxShadow !== 'none').length,
         fuentesListas: [
-          document.fonts.check('16px "Pixelify Sans"'),
+          document.fonts.check('16px "Inter"'),
           document.fonts.check('16px "Press Start 2P"'),
           document.fonts.check('16px "VT323"'),
         ],
@@ -302,11 +304,12 @@ with sync_playwright() as p:
     assert estilo["monto"] == "36px", estilo["monto"]
     assert estilo["gradientes"] == 0 and estilo["sombras"] > 0, estilo
     assert all(estilo["fuentesListas"]), estilo["fuentesListas"]
-    assert "Pixelify Sans" in estilo["bodyFuente"], estilo["bodyFuente"]
+    assert "Inter" in estilo["bodyFuente"], estilo["bodyFuente"]
+    assert "Pixelify" not in estilo["bodyFuente"], estilo["bodyFuente"]
     assert estilo["radii"] == ["0px"], estilo["radii"]
     tabular = page.evaluate("getComputedStyle(document.querySelector('#kpi-gastado')).fontVariantNumeric")
     assert "tabular-nums" in tabular, tabular
-    print("OK estetica pixel-art: bordes 2px, recta, sombras duras, fuentes pixel locales, monto 36px, tabular-nums")
+    print("OK estetica pixel-art: bordes 2px, recta, sombras duras, fuentes locales legibles, monto 36px, tabular-nums")
 
     # Personalizacion
     page.click("#alternar-modo")
