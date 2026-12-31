@@ -1,4 +1,5 @@
 import { $, esc, gs } from '../ui.js';
+import { icono } from '../iconos.js';
 import { app } from '../estado.js';
 import {
   hoyISO, disponibleReal, disponibleActual, reservaTotal, resumenAhorros,
@@ -38,23 +39,27 @@ export function renderAhorros() {
   $('ahorro-resumen').classList.toggle('oculto', metas.length === 0);
   const cont = $('lista-metas');
   if (!metas.length) {
-    cont.innerHTML = '<p class="texto-small">Todavía no creaste metas. Podés separar una parte de tu dinero sin mezclarlo con los gastos.</p>';
+    cont.innerHTML = `<div class="estado-vacio">
+      ${icono('ahorros')}
+      <p class="texto-small">Sin metas todavía. Creá una con <strong>+ Nueva meta</strong>.</p>
+    </div>`;
   } else {
     cont.innerHTML = `<div class="lista-metas-grid">${metas.map((m) => {
       const saldo = saldoMeta(estado, m.id);
       const prog = progresoMeta(estado, m);
       const restante = restanteMeta(estado, m);
-      const icono = m.icono ? `<span>${esc(m.icono)}</span>` : '';
+      const emoji = m.icono ? `<span>${esc(m.icono)}</span>` : '';
       const punto = m.color ? `<span class="meta-dot" style="background:${esc(m.color)}"></span>` : '';
-      const fecha = m.fechaObjetivo ? `<span class="texto-small">Objetivo: ${esc(m.fechaObjetivo)}</span>` : '';
+      const fecha = m.fechaObjetivo ? `<span class="texto-small">Meta: ${esc(m.fechaObjetivo)}</span>` : '';
+      const activa = m.estado === 'activa';
       return `
-      <div class="meta-card" data-meta-card="${esc(m.id)}">
+      <div class="meta-card" data-meta-card="${esc(m.id)}" data-estado="${esc(m.estado)}">
         <div class="meta-card-cabeza">
           <div>
-            <div class="meta-card-nombre">${punto}${icono}<span>${esc(m.nombre)}</span></div>
+            <div class="meta-card-nombre">${punto}${emoji}<span>${esc(m.nombre)}</span></div>
             <div class="fila-botones" style="margin-top:4px">${chipModo(m)} ${chipEstado(m)}</div>
           </div>
-          <button class="btn-texto" data-meta-ver="${esc(m.id)}" type="button">Ver</button>
+          <button class="btn-texto" data-meta-ver="${esc(m.id)}" type="button" title="Ver detalle, editar o eliminar">${icono('editar')} Ver / Editar</button>
         </div>
         <div class="barra-progreso"><div class="barra-progreso-relleno" style="width:${prog.toFixed(1)}%"></div></div>
         <div class="meta-pie">
@@ -64,6 +69,10 @@ export function renderAhorros() {
         <div class="meta-pie">
           <span>Falta: ${gs(restante)}</span>
           ${fecha}
+        </div>
+        <div class="meta-acciones">
+          <button class="btn btn-primario" data-meta-aportar="${esc(m.id)}" type="button" ${activa ? '' : 'disabled'}>${icono('aportar')} Aportar</button>
+          <button class="btn btn-secundario" data-meta-retirar="${esc(m.id)}" type="button" ${activa ? '' : 'disabled'}>${icono('retirar')} Retirar</button>
         </div>
       </div>`;
     }).join('')}</div>`;

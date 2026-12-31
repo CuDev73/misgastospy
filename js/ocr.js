@@ -22,7 +22,7 @@ function cargarTesseract() {
  * punto para miles y coma para decimales (50.000,00 -> 50000; 14.300 -> 14300).
  */
 export function aNumero(s) {
-  let t = String(s ?? '').replace(/Gs\.?|₲/gi, '').replace(/\s/g, '').replace(/[^\d.,-]/g, '');
+  let t = String(s ?? '').replace(/Gs\.?|₲|€|EUR|USD|\$/gi, '').replace(/\s/g, '').replace(/[^\d.,-]/g, '');
   if (!t) return null;
   const signo = t.startsWith('-') ? -1 : 1;
   t = t.replace(/-/g, '');
@@ -35,7 +35,9 @@ export function aNumero(s) {
     else if (/,\d{1,2}$/.test(t)) t = t.replace(',', '.');
     else t = t.replace(/,/g, '');
   } else if (t.includes('.')) {
+    // 1.250.000 es miles; 35.00 (dos decimales) es decimal.
     if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(/\./g, '');
   }
   const n = Number(t);
   if (!Number.isFinite(n)) return null;
@@ -53,29 +55,29 @@ function aNumeroCantidad(s) {
   return Number.isFinite(n) ? n : null;
 }
 
-const RX_MONTO = /(Gs\.?\s*)?(?<![\d.,/-])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)(?![\d.,/-])/gi;
+const RX_MONTO = /(?:(Gs\.?|₲|€|EUR|USD|\$)\s*)?(?<![\d.,/-])(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\d.,/-])/gi;
 
 /**
  * Extrae importes de una línea o texto. Descarta códigos de barras (números
  * largos sin separadores de miles), RUC, fechas y teléfonos.
+ * `minimo` permite leer tickets en euros/dólares con totales chicos (< 100).
  */
-export function buscarMontos(texto) {
+export function buscarMontos(texto, minimo = 100) {
   const out = [];
   for (const m of String(texto ?? '').matchAll(RX_MONTO)) {
-    const tieneGs = !!m[1];
+    const tieneMoneda = !!m[1];
     const raw = m[2];
     const digitos = raw.replace(/\D/g, '');
-    // Código de barras / código interno: 9 o más dígitos corridos sin Gs. ni separadores.
-    if (!tieneGs && digitos.length >= 9 && !raw.includes('.') && !raw.includes(',')) continue;
-    // Timbrado / código de 8 dígitos corrido (sin decimales ni Gs.) es demasiado grande para un ítem común.
+    // Código de barras / código interno: 9 o más dígitos corridos sin moneda ni separadores.
+    if (!tieneMoneda && digitos.length >= 9 && !raw.includes('.') && !raw.includes(',')) continue;
     const n = aNumero(raw);
-    if (n != null && n >= 100) out.push(n);
+    if (n != null && n >= minimo) out.push(n);
   }
   return out;
 }
 
 const RE_TOTAL_PROHIBIDO = /sub\s*-?\s*total|\btotal\s+(?:de\s+)?(?:iva|impuestos?|art[ií]culos?|[ií]tems?|items?|productos?|unidades?|ahorro|descuentos?|exentas?|gravadas?)|^\s*(?:pago|pagado|recibido|vuelto|cambio|efectivo|tarjeta|entrega)\b/i;
-const RE_TOTAL_FUERTE = /total\s*(?:a\s*pagar|general|final|compra|factura|neto)|importe\s*(?:total\s*)?a\s*pagar|neto\s*a\s*pagar|\ba\s+pagar\b/i;
+const RE_TOTAL_FUERTE = /total\s*(?:a\s*pagar|general|final|compra|factura|neto|euros?|usd)|importe\s*(?:total\s*)?a\s*pagar|neto\s*a\s*pagar|\ba\s+pagar\b/i;
 const RE_TOTAL_DEBIL = /\btotal\b/i;
 
 export function detectarTotal(lineas) {
@@ -86,12 +88,12 @@ export function detectarTotal(lineas) {
     if (RE_TOTAL_PROHIBIDO.test(l)) continue;
     const fuerte = RE_TOTAL_FUERTE.test(l);
     if (!fuerte && !RE_TOTAL_DEBIL.test(l)) continue;
-    let nums = buscarMontos(l);
+    let nums = buscarMontos(l, 1);
     if (!nums.length) {
       // El importe puede estar en la línea siguiente (etiqueta sola).
       for (let j = i + 1; j <= Math.min(i + 2, lista.length - 1); j++) {
         if (RE_TOTAL_PROHIBIDO.test(lista[j])) continue;
-        const n2 = buscarMontos(lista[j]);
+        const n2 = buscarMontos(lista[j], 1);
         if (n2.length) { nums = n2; break; }
       }
     }
@@ -104,7 +106,7 @@ export function detectarTotal(lineas) {
   if (mejor) return mejor.valor;
   // Reserva: mayor importe que no parezca código ni pago.
   const permitidas = lista.filter((l) => !RE_TOTAL_PROHIBIDO.test(l) && !/vuelto|recibido|cambio|efectivo|tarjeta|descuento/i.test(l));
-  const todos = buscarMontos(permitidas.join('\n'));
+  const todos = buscarMontos(permitidas.join('\n'), 1);
   return todos.length ? Math.max(...todos) : null;
 }
 
@@ -156,13 +158,27 @@ export function detectarFecha(texto) {
   return null;
 }
 
+const MARCAS_CONOCIDAS = [
+  [/sabadell/i, 'Banco Sabadell'],
+  [/bbva/i, 'BBVA'],
+  [/santander/i, 'Banco Santander'],
+  [/caixabank|la\s+caixa/i, 'CaixaBank'],
+  [/banco\s+familiar/i, 'Banco Familiar'],
+];
+
 export function detectarComercio(lineas) {
-  const ignorar = /(?:^|\s)(?:ruc|timbrado|fecha|hora|cdc|factura|documento|comprobante|cliente|total|subtotal|iva|imp|e-?kuatia|telefono|tel[eé]fono|tel\.?|direcci[oó]n|dir\.?|sucursal|suc\.?|casa\s+central|ticket|bienvenid[oa]|gracias|vuelva|www\.|https?:|@|cajero|caja|vendedor|pedido|mesa|nota\s+de|recibo|avda?\.?|calle|ruta|local)(?=\s|$|[.:])/i;
+  const todos = (lineas || []).map((l) => String(l)).join(' ');
+  for (const [rx, nombre] of MARCAS_CONOCIDAS) {
+    if (rx.test(todos)) return nombre;
+  }
+  const ignorar = /(?:^|\s)(?:ruc|timbrado|fecha|hora|cdc|factura|simplificada|documento|comprobante|cliente|total|subtotal|iva|imp|e-?kuatia|telefono|tel[eé]fono|tlf\.?|tel\.?|n\.?i\.?f\.?|c\.?i\.?f\.?|nif|cif|dni|direcci[oó]n|dir\.?|sucursal|suc\.?|casa\s+central|ticket|bienvenid[oa]|informese|nuestras|oficinas|s[ií]ganos|vis[ií]tenos|consulte|gracias|vuelva|www\.|https?:|@|cajero|caja|vendedor|pedido|mesa|nota\s+de|recibo|avda?\.?|calle|ruta|local|codigo|descripcion|cantidad|precio|importe|comerciante|minorista|devoluciones|tarjeta|visa)(?=\s|$|[.:,])/i;
   for (const raw of (lineas || []).slice(0, 10)) {
     let t = String(raw).replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,&'-]/g, ' ').replace(/\s+/g, ' ').trim();
     if (t.length < 3 || t.length > 60) continue;
     if (/^\d+$/.test(t)) continue;
     if (ignorar.test(t)) continue;
+    // Líneas con letras sueltas suelen ser basura del OCR (p. ej. «1 en ... B BENG VP»).
+    if (/(?:^|\s)[A-Za-z](?=\s|$)/.test(t)) continue;
     const letras = (t.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g) || []).length;
     const digitos = (t.match(/\d/g) || []).length;
     if (letras < 3 || digitos > 8) continue;
@@ -200,7 +216,7 @@ export function detectarIva(lineas) {
 
 const MULT = /(\d+(?:[.,]\d+)?)\s*(?:kgs?|gr?|lt?s?|l|ml|un|u|und|pcs?)?\s*[xX×]\s*(?:Gs\.?\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d+)?)/i;
 
-const RE_METADATA = /(?:^|\s)(?:ruc|timbrado|cdc|fecha|hora|factura|documento|comprobante|e-?kuatia|cliente|direcci[oó]n|tel[eé]fono|tel\.?|cajero|caja|vendedor|ticket|bienvenid[oa]|gracias|vuelva|condici[oó]n|moneda|vendedor|pedido|mesa)(?=\s|$|[.:])/i;
+const RE_METADATA = /(?:^|\s)(?:ruc|timbrado|cdc|fecha|hora|factura|simplificada|documento|comprobante|e-?kuatia|cliente|direcci[oó]n|tel[eé]fono|tlf\.?|tel\.?|n\.?i\.?f\.?|c\.?i\.?f\.?|nif|cif|dni|cajero|caja|vendedor|ticket|bienvenid[oa]|informese|nuestras|oficinas|gracias|vuelva|condici[oó]n|moneda|pedido|mesa|codigo|descripcion|cantidad|precio|importe|comerciante|minorista|devoluciones|tarjeta|visa)(?=\s|$|[.:,])/i;
 const RE_PAGO = /vuelto|recibido|cambio|efectivo|tarjeta|cheque|transferencia|pago\s+con|entrega|redondeo|ahorro|saldo\s+(?:anterior|a\s+favor)|pedido|mesa\b|cajero|caja\b|vendedor|cliente|direcci[oó]n|tel[eé]fono|whatsapp|instagram|www\.|https?:/i;
 const RE_RESUMEN = /(?:^|\s)(?:sub\s*-?\s*total|subtotal|total|iva|gravad[oa]s?|exent[oa]s?|liquidaci[oó]n)(?=\s|$|[.:(])/i;
 
@@ -234,7 +250,8 @@ export function extraerItems(lineas) {
     if (RE_METADATA.test(l) || RE_PAGO.test(l) || RE_RESUMEN.test(l)) { pendiente = null; continue; }
     if (/cant(?:idad)?\s+.*(?:descrip|producto|precio)|descripci[oó]n.*precio|precio\s+unitario|importe\s+total/i.test(l)) { pendiente = null; continue; }
 
-    const montos = buscarMontos(l);
+    const esMonedaExtranjera = /(?:€|EUR|USD|\$)/i.test(l) || (/(?:total|importe|pagar|euros?)/i.test(l) && /\d+\.\d{2}\b/.test(l));
+    const montos = buscarMontos(l, esMonedaExtranjera ? 1 : 100);
     const mult = l.match(MULT);
     if (mult) {
       const cant = aNumeroCantidad(mult[1]);
@@ -437,46 +454,78 @@ export async function preprocesarImagen(imagen) {
 
 export async function procesarTicket(imagen, onProgreso = () => {}) {
   onProgreso('Preparando imagen del ticket…');
-  const canvas = await preprocesarImagen(imagen);
-  const T = await cargarTesseract();
+  let canvas;
+  try {
+    canvas = await preprocesarImagen(imagen);
+  } catch (err) {
+    const e = new Error('No se pudo abrir la imagen. Probá con otra foto o cargá el gasto a mano.');
+    e.code = 'imagen';
+    e.cause = err;
+    throw e;
+  }
+  let T;
+  try {
+    T = await cargarTesseract();
+  } catch (err) {
+    const e = new Error('No se pudo cargar el lector OCR. Conectate una vez y reintentá.');
+    e.code = 'ocr';
+    e.cause = err;
+    throw e;
+  }
   onProgreso('Cargando lector en el celular…');
-  const worker = await T.createWorker('spa', 1, {
-    logger: (m) => {
-      if (m.status === 'recognizing text') onProgreso(`Leyendo ticket: ${Math.round(m.progress * 100)}%`);
-    },
-  });
+  let worker = null;
+  let ultimoError = null;
+  // Preferimos español para los tickets locales; si falla, inglés como respaldo.
+  for (const lang of ['spa', 'eng']) {
+    try {
+      worker = await T.createWorker(lang, 1, {
+        logger: (m) => {
+          if (m.status === 'recognizing text') onProgreso(`Leyendo ticket: ${Math.round((m.progress || 0) * 100)}%`);
+        },
+      });
+      break;
+    } catch (err) {
+      ultimoError = err;
+    }
+  }
+  if (!worker) {
+    const e = new Error('No se pudo iniciar el lector OCR en este dispositivo.');
+    e.code = 'worker';
+    e.cause = ultimoError;
+    throw e;
+  }
   try {
     await worker.setParameters({
       tessedit_pageseg_mode: T.PSM?.SINGLE_BLOCK ?? '6',
       preserve_interword_spaces: '1',
     });
+    onProgreso('Leyendo ticket…');
     const { data } = await worker.recognize(canvas);
     const texto = (data?.text || '').trim();
-    if (!texto) return { texto: '', items: [], sumaCalculada: null, total: null, iva: 0, sumaEsperada: null, modoIva: null };
+    if (!texto) {
+      return {
+        texto: '', comercio: '', fecha: null, items: [], sumaCalculada: null,
+        total: null, iva: 0, sumaEsperada: null, modoIva: null, coherente: false,
+      };
+    }
     const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const { items, suma } = extraerItems(lineas);
     const iva = detectarIva(lineas);
     const total = detectarTotal(lineas);
-  // Si el OCR no está seguro, forzamos al usuario a verificar
-  const VALOR_MIN_CONFIANZA = 0.85;
-  const coherente = sumaEsperada !== null && Math.abs(sumaEsperada - (total || 0)) <= tol;
-  
-  // Si no hay coherencia o el texto parece tener caracteres ilegibles, forzamos revisión
-  const tieneCaracteresRaros = /[S$O0lI|]{3,}/i.test(texto); // Ejemplo de heurística
-  
-  return {
-    texto,
-    comercio: detectarComercio(lineas),
-    fecha: detectarFecha(texto),
-    total,
-    items,
-    iva,
-    sumaCalculada: suma,
-    sumaEsperada,
-    modoIva,
-    coherente: coherente && !tieneCaracteresRaros,
-  };
+    const { sumaEsperada, modoIva, coherente } = evaluarCoherenciaTicket({ suma, iva, total });
+    return {
+      texto,
+      comercio: detectarComercio(lineas),
+      fecha: detectarFecha(texto),
+      total,
+      items,
+      iva,
+      sumaCalculada: suma,
+      sumaEsperada,
+      modoIva,
+      coherente,
+    };
   } finally {
-    await worker.terminate();
+    try { await worker.terminate(); } catch { /* nada */ }
   }
 }

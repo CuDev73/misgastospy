@@ -105,7 +105,7 @@ export function renderFijos() {
   });
   $('lista-recurrentes').innerHTML = estado.recurrentes.length
     ? `<div class="fijo-agenda">${partes.join('')}</div>`
-    : '<p class="texto-small">Todavía no cargaste ningún fijo. Sumá alquiler, luz, internet o una suscripción para calcular cuánto podés gastar hoy.</p>';
+    : '<div class="estado-vacio"><p class="texto-small">Sin gastos fijos. Usá <strong>+ Agregar gasto fijo</strong>.</p></div>';
 
   // Calendario del mes: se dibuja siempre y el CSS lo muestra desde 720 px.
   const inicio = new Date(anio, mesNum - 1, 1).getDay();

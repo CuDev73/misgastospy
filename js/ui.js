@@ -1,4 +1,5 @@
-import { excesoReserva, reservaTotal } from './calculos.js';
+import { excesoReserva, reservaTotal, hoyISO } from './calculos.js';
+import { icono } from './iconos.js';
 
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -66,6 +67,7 @@ export function etiquetaAviso(dias) {
 
 export function aviso(texto) {
   const el = $('aviso');
+  if (!el) return;
   el.textContent = texto;
   el.classList.remove('oculto');
   clearTimeout(aviso.t);
@@ -129,3 +131,250 @@ export function tablaHtml(lista, completa = true) {
       </tr>`).join('')}
     </tbody></table></div>`;
 }
+
+/* ---------- Iconos pixel ---------- */
+
+export function pintarIconos(raiz = document) {
+  raiz.querySelectorAll('[data-icono]').forEach((el) => {
+    if (el.dataset.iconoPintado === el.dataset.icono) return;
+    el.innerHTML = icono(el.dataset.icono);
+    el.dataset.iconoPintado = el.dataset.icono;
+    el.classList.add('ico');
+  });
+}
+
+/* ---------- Modales propios (reemplazan alert/confirm/prompt nativos) ---------- */
+
+let modalActivo = null;
+
+function asegurarTecladoModal() {
+  if (asegurarTecladoModal.instalado) return;
+  asegurarTecladoModal.instalado = true;
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modalActivo) {
+      e.preventDefault();
+      modalActivo.cerrar();
+    }
+  });
+}
+
+/**
+ * Abre un modal propio centrado. Devuelve { el, fondo, cerrar }.
+ * `onCerrar` se ejecuta una sola vez al cerrar (por botón, fondo, Escape o api.cerrar).
+ */
+export function abrirModal({ titulo = '', html = '', acciones = '', onCerrar = null, ancho = '' } = {}) {
+  asegurarTecladoModal();
+  if (modalActivo) modalActivo.cerrar();
+  const fondo = document.createElement('div');
+  fondo.className = 'modal-fondo';
+  fondo.innerHTML = `<div class="modal-caja ${ancho}" role="dialog" aria-modal="true" aria-label="${esc(titulo || 'Ventana')}">
+    <div class="modal-cabeza">
+      <h2 class="texto-h2">${esc(titulo)}</h2>
+      <button class="btn-icono modal-x" type="button" aria-label="Cerrar" data-modal-x>✕</button>
+    </div>
+    <div class="modal-cuerpo pila">${html}</div>
+    ${acciones ? `<div class="modal-acciones">${acciones}</div>` : ''}
+  </div>`;
+  document.body.appendChild(fondo);
+  document.documentElement.classList.add('con-modal');
+  const api = { fondo, el: fondo.querySelector('.modal-caja'), cerrado: false };
+  api.cerrar = () => {
+    if (api.cerrado) return;
+    api.cerrado = true;
+    fondo.remove();
+    if (modalActivo === api) modalActivo = null;
+    if (!document.querySelector('.modal-fondo')) document.documentElement.classList.remove('con-modal');
+    try { if (typeof onCerrar === 'function') onCerrar(); } catch (err) { console.error(err); }
+  };
+  fondo.addEventListener('click', (e) => { if (e.target === fondo) api.cerrar(); });
+  fondo.querySelector('[data-modal-x]').addEventListener('click', () => api.cerrar());
+  modalActivo = api;
+  return api;
+}
+
+export function confirmar({
+  titulo = 'Confirmar',
+  mensaje = '',
+  textoOk = 'Confirmar',
+  textoCancelar = 'Cancelar',
+  peligro = false,
+} = {}) {
+  return new Promise((resolve) => {
+    let resuelto = false;
+    const fin = (v) => { if (resuelto) return; resuelto = true; resolve(v); };
+    const html = `<p class="texto-modal">${esc(mensaje).replace(/\n/g, '<br>')}</p>`;
+    const acciones = `<button class="btn btn-secundario" type="button" data-modal-cancelar>${esc(textoCancelar)}</button>
+      <button class="btn ${peligro ? 'btn-peligro' : 'btn-primario'}" type="button" data-modal-ok>${esc(textoOk)}</button>`;
+    const modal = abrirModal({ titulo, html, acciones, onCerrar: () => fin(false) });
+    const ok = modal.el.querySelector('[data-modal-ok]');
+    modal.el.querySelector('[data-modal-cancelar]').addEventListener('click', () => { fin(false); modal.cerrar(); });
+    ok.addEventListener('click', () => { fin(true); modal.cerrar(); });
+    ok.focus();
+  });
+}
+
+export function promptModal({
+  titulo = 'Ingresá un dato',
+  mensaje = '',
+  valor = '',
+  tipo = 'text',
+  placeholder = '',
+  textoOk = 'Aceptar',
+  textoCancelar = 'Cancelar',
+  soloLectura = false,
+  validar = null,
+} = {}) {
+  return new Promise((resolve) => {
+    let resuelto = false;
+    const fin = (v) => { if (resuelto) return; resuelto = true; resolve(v); };
+    const html = `${mensaje ? `<p class="texto-modal">${esc(mensaje)}</p>` : ''}
+      <label class="campo"><span class="texto-small">${esc(titulo)}</span>
+        <input id="modal-prompt-input" class="input" type="${esc(tipo)}" value="${esc(valor)}" placeholder="${esc(placeholder)}" autocomplete="off" ${soloLectura ? 'readonly' : ''} />
+      </label>
+      <p id="modal-prompt-error" class="texto-small texto-viejo oculto"></p>`;
+    const acciones = `<button class="btn btn-secundario" type="button" data-modal-cancelar>${esc(textoCancelar)}</button>
+      <button class="btn btn-primario" type="button" data-modal-ok>${esc(textoOk)}</button>`;
+    const modal = abrirModal({
+      titulo,
+      html,
+      acciones,
+      onCerrar: () => { if (!modal.cerradoOk) fin(null); },
+    });
+    const input = modal.el.querySelector('#modal-prompt-input');
+    const err = modal.el.querySelector('#modal-prompt-error');
+    const aceptar = () => {
+      const v = input.value;
+      if (typeof validar === 'function') {
+        const r = validar(v);
+        if (r) { err.textContent = r; err.classList.remove('oculto'); input.focus(); return; }
+      }
+      modal.cerradoOk = true;
+      fin(v);
+      modal.cerrar();
+    };
+    modal.el.querySelector('[data-modal-cancelar]').addEventListener('click', () => { fin(null); modal.cerrar(); });
+    modal.el.querySelector('[data-modal-ok]').addEventListener('click', aceptar);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); aceptar(); } });
+    setTimeout(() => { input.focus(); if (!soloLectura) input.select?.(); }, 0);
+  });
+}
+
+/* ---------- Ayuda global (icono ⓘ/? por sección) ---------- */
+
+export const AYUDAS = {
+  inicio: {
+    titulo: 'Inicio',
+    html: `<p>Tu resumen del mes de un vistazo.</p>
+      <ul class="lista-ayuda">
+        <li><strong>Disponible del mes:</strong> presupuesto menos gastos fijos comprometidos y gastos variables.</li>
+        <li><strong>Gastado e ingresado:</strong> totales de los movimientos de este mes.</li>
+        <li><strong>Fijos del mes:</strong> cuánto se repite cada mes y acceso directo a Gastos fijos.</li>
+        <li><strong>Últimos movimientos:</strong> los 5 registros más recientes.</li>
+      </ul>`,
+  },
+  movimientos: {
+    titulo: 'Movimientos',
+    html: `<p>Acá se guardan todos tus gastos e ingresos, a mano o desde un ticket.</p>
+      <ul class="lista-ayuda">
+        <li>Usá el botón <strong>+</strong> para cargar un movimiento.</li>
+        <li><strong>Ticket</strong> lee la foto en tu celular y te muestra los datos para revisar antes de guardar.</li>
+        <li>La pestaña <strong>Resumen</strong> muestra la comparación con el mes anterior, el ritmo de gasto y el saldo proyectado.</li>
+      </ul>`,
+  },
+  ticket: {
+    titulo: 'Leer ticket o QR',
+    html: `<p>Sacá una foto del ticket o elegila de la galería. El OCR se ejecuta en tu dispositivo, sin subir la imagen.</p>
+      <ul class="lista-ayuda">
+        <li>Revisá siempre comercio, fecha, total y categoría antes de guardar.</li>
+        <li>Si el ticket trae un <strong>QR KuDE</strong>, se lee y completa el total y la fecha de emisión.</li>
+        <li>Si la suma de los ítems no coincide con el total, el campo se marca en ámbar para que lo confirmes.</li>
+      </ul>`,
+  },
+  presupuesto: {
+    titulo: 'Presupuesto',
+    html: `<p>El presupuesto es el techo mensual que decidís para tus gastos. Sirve para saber cuánto podés gastar sin quedarte corto.</p>
+      <ul class="lista-ayuda">
+        <li><strong>Presupuesto mensual:</strong> el total disponible para el mes. Si queda en 0, se usa tu ingreso mensual.</li>
+        <li><strong>Gastos fijos:</strong> son pagos que se repiten (alquiler, servicios, suscripciones). Se descuentan del presupuesto tengan o no un movimiento anotado.</li>
+        <li><strong>Gastos variables:</strong> los gastos del día a día que cargás en Movimientos.</li>
+        <li><strong>Por categoría:</strong> límites opcionales para controlar rubros como Alimentos o Transporte.</li>
+      </ul>`,
+  },
+  fijos: {
+    titulo: 'Gastos fijos',
+    html: `<p>Son los pagos que se repiten cada mes o con otra frecuencia: alquiler, luz, agua, internet, suscripciones o ingresos recurrentes.</p>
+      <ul class="lista-ayuda">
+        <li>Se descuentan del disponible del mes según su frecuencia.</li>
+        <li>Podés confirmar el pago para registrarlo como movimiento, o activar el <strong>auto-post</strong> para que se anote solo una vez por período.</li>
+        <li>Cada fijo tiene su propio recordatorio configurable.</li>
+      </ul>`,
+  },
+  ahorros: {
+    titulo: 'Ahorros',
+    html: `<p>Una meta de ahorro es un objetivo con un monto a alcanzar, por ejemplo un viaje o un fondo de emergencia.</p>
+      <ul class="lista-ayuda">
+        <li><strong>Seguimiento:</strong> registra aportes y retiros y muestra el progreso, sin descontar de tu disponible del mes.</li>
+        <li><strong>Reservado:</strong> además separa ese dinero del disponible real para que no lo gastes sin querer.</li>
+        <li>En cada tarjeta podés <strong>+ Aportar</strong> o <strong>− Retirar</strong> con fecha de hoy.</li>
+        <li>Al editar una meta podés pausarla, cambiar su modo, archivarla o eliminarla.</li>
+      </ul>`,
+  },
+  ajustes: {
+    titulo: 'Ajustes',
+    html: `<p>Personalizá tu perfil, las categorías, la apariencia, la contraseña, las copias de respaldo y el apoyo al proyecto.</p>
+      <p>Todo se guarda solo en este dispositivo.</p>`,
+  },
+  categorias: {
+    titulo: 'Categorías',
+    html: `<p>Las categorías agrupan tus gastos e ingresos. Podés renombrarlas, cambiarles el icono o color, activarlas o desactivarlas.</p>
+      <p>Una categoría desactivada sigue en el historial pero no aparece al cargar nuevos movimientos. Si una categoría se usa en movimientos o fijos no se puede borrar.</p>`,
+  },
+  apariencia: {
+    titulo: 'Apariencia',
+    html: `<p>Elegí modo claro, oscuro o el del sistema, la paleta de colores y el nombre o ícono de la app.</p>`,
+  },
+  clave: {
+    titulo: 'Contraseña y respaldo',
+    html: `<p>La contraseña cifra tus datos con AES-GCM en este dispositivo. Si la olvidás no se pueden recuperar.</p>
+      <p>Exportá una copia JSON antes de cambiar de celular. Las copias CSV sirven para abrir tus movimientos en una planilla.</p>`,
+  },
+  apoyo: {
+    titulo: 'Apoyá el proyecto',
+    html: `<p>Mis gastos es gratuito y sin anuncios. Si te sirve, podés colaborar con una transferencia directa a los datos de abajo.</p>
+      <p>Los cambios y mejoras se publican en la web de GitHub: <strong>cudev73.github.io/misgastospy</strong>.</p>`,
+  },
+  guia: {
+    titulo: 'Guía inicial',
+    html: `<ol class="lista-ayuda">
+        <li>Cargá tu primer gasto o ingreso con el botón <strong>+</strong>.</li>
+        <li>Definí tu presupuesto mensual en <strong>Presupuesto</strong>.</li>
+        <li>Anotá tus gastos fijos en <strong>Presupuesto → Gastos fijos</strong>.</li>
+        <li>Si querés guardar para algo, creá una <strong>meta de ahorro</strong> en Ahorros.</li>
+      </ol>`,
+  },
+  instalar: {
+    titulo: 'Instalar y usar sin conexión',
+    html: `<ul class="lista-ayuda">
+        <li><strong>Android (Chrome):</strong> menú ⋮ → «Agregar a pantalla de inicio».</li>
+        <li><strong>iPhone (Safari):</strong> Compartir → «Agregar a pantalla de inicio».</li>
+        <li><strong>Computadora:</strong> ícono de instalación en la barra de direcciones.</li>
+        <li>Después de la primera carga (incluido el motor OCR) funciona sin internet.</li>
+        <li>Tus datos y fotos quedan en tu dispositivo; no se suben a ningún servidor.</li>
+      </ul>`,
+  },
+};
+
+export function abrirAyuda(clave) {
+  const a = AYUDAS[clave];
+  if (!a) return;
+  const modal = abrirModal({
+    titulo: `Ayuda · ${a.titulo}`,
+    html: `<div class="ayuda-contenido">${a.html}</div>`,
+    acciones: `<button class="btn btn-primario" type="button" data-modal-ok>Entendido</button>`,
+  });
+  const ok = modal.el.querySelector('[data-modal-ok]');
+  ok.addEventListener('click', () => modal.cerrar());
+  ok.focus();
+}
+
+export function fechaHoyTexto() { return hoyISO(); }

@@ -1,22 +1,96 @@
-:root {
-  /* Paleta vibrante y moderna */
-  --brand: #2563eb;
-  --ok: #16a34a;
-  --egreso: #dc2626;
-  --aviso: #d97706;
-  --fondo: #f8fafc;
-  --fondo-suave: #f1f5f9;
-  --texto: #1e293b;
-  --texto-2: #64748b;
-  --texto-3: #94a3b8;
-  --borde: #e2e8f0;
-  --radio: 8px;
-  --radio-sm: 4px;
-  --radio-tarjeta: 12px;
-  --radio-pill: 9999px;
+/* Tipografías: Inter se conserva como respaldo legible; las pixel fonts son locales. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/Inter-Variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/PixelifySans-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Pixelify Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/PixelifySans-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Press Start 2P';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/PressStart2P-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'VT323';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/VT323-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
-  /* Alias */
-  --superficie: var(--fondo);
+:root {
+  color-scheme: light;
+
+  /* Paleta pixel-art cálida: crema, naranja, amarillo y verde. */
+  --brand: #e85d04;
+  --brand-hover: #ff7a1a;
+  --brand-dark: #8a2f00;
+  --brand-soft: #ffe0a3;
+  --brand-soft-2: #ffc56b;
+  --sobre-brand: #fff8e7;
+
+  --ok: #237a3b;
+  --ok-fondo: #d6f2a2;
+  --egreso: #bd2f25;
+  --egreso-fondo: #ffd0c2;
+  --aviso: #8a5300;
+  --aviso-fondo: #ffe08a;
+
+  --fondo: #ffe2a0;
+  --fondo-suave: #ffd27a;
+  --superficie: #fff8e4;
+  --superficie-2: #fff0c8;
+  --texto: #33200f;
+  --texto-2: #6b4526;
+  --texto-3: #98724c;
+  --text-muted: var(--texto-2);
+
+  --borde: #3b2416;
+  --borde-fuerte: #24140a;
+  --borde-claro: #f0c879;
+  --sombra: #3b2416;
+  --sombra-suave: rgba(59, 36, 22, 0.22);
+
+  --panel-oscuro: #3b2416;
+  --panel-oscuro-borde: #24140a;
+  --panel-oscuro-texto: #ffe9bd;
+  --panel-oscuro-activo: #ffd166;
+
+  --cuadricula: rgba(59, 36, 22, 0.07);
+
+  --radio: 0px;
+  --radio-sm: 0px;
+  --radio-tarjeta: 0px;
+  --radio-pill: 0px;
+
+  --barra: 78px;
+  --fuente-pixel: 'Press Start 2P', 'Pixelify Sans', monospace;
+  --fuente-ui: 'Pixelify Sans', 'Inter', system-ui, sans-serif;
+  --fuente-num: 'VT323', 'Pixelify Sans', monospace;
+
+  /* Alias semánticos usados por la app */
+  --superficie-alias: var(--superficie);
   --acento: var(--brand);
   --vencido: var(--egreso);
   --pagado: var(--ok);
@@ -24,10 +98,40 @@
 }
 
 [data-modo='oscuro'] {
-  --fondo: #0f172a;
-  --fondo-suave: #1e293b;
-  --texto: #f1f5f9;
-  --texto-2: #94a3b8;
-  --texto-3: #64748b;
-  --borde: #334155;
+  color-scheme: dark;
+  --brand: #ff9a3c;
+  --brand-hover: #ffb45f;
+  --brand-dark: #ffd08a;
+  --brand-soft: #5a351d;
+  --brand-soft-2: #70421f;
+  --sobre-brand: #2a1608;
+
+  --ok: #a6e86b;
+  --ok-fondo: #2f4a1f;
+  --egreso: #ff9585;
+  --egreso-fondo: #5a2620;
+  --aviso: #ffd166;
+  --aviso-fondo: #5a431a;
+
+  --fondo: #20150f;
+  --fondo-suave: #2c1d14;
+  --superficie: #342318;
+  --superficie-2: #402b1d;
+  --texto: #ffefd0;
+  --texto-2: #e3b981;
+  --texto-3: #b58c61;
+  --text-muted: var(--texto-2);
+
+  --borde: #e9b45f;
+  --borde-fuerte: #ffd27a;
+  --borde-claro: #5d4029;
+  --sombra: #0c0704;
+  --sombra-suave: rgba(0, 0, 0, 0.42);
+
+  --panel-oscuro: #140d08;
+  --panel-oscuro-borde: #e9b45f;
+  --panel-oscuro-texto: #ffe9bd;
+  --panel-oscuro-activo: #ffd166;
+
+  --cuadricula: rgba(255, 210, 122, 0.055);
 }

@@ -1,52 +1,73 @@
-import { $, esc, aviso } from './ui.js';
+import { $, esc, aviso, abrirModal, promptModal } from './ui.js';
+import { icono } from './iconos.js';
 
 /**
  * Configuración de la sección «Apoyá el proyecto».
- *
- * Para habilitar la colaboración económica, cargá tus datos reales en `medios`.
- * Ejemplos:
- *   { titulo: 'Transferencia o billetera virtual', dato: 'TU.ALIAS', nota: 'Bancos y billeteras de Paraguay' }
- *   { titulo: 'Invitame un café', texto: 'Abrir Ko-fi', url: 'https://ko-fi.com/tu-usuario', nota: 'Pago con tarjeta' }
- *
- * Los medios con `dato` muestran un botón «Copiar»; los que tienen `url`
- * muestran un botón/enlace para abrir la página externa.
+ * Solo transferencia directa: cada dato se muestra con su botón de copiar.
  */
 export const APOYO = {
-  mensaje: 'Mis gastos es gratuito y sin publicidad. Si te sirve, podés colaborar transfiriendo directamente al proyecto.',
+  mensaje: 'Mis gastos es gratuito y sin publicidad. Si te sirve, podés colaborar con una transferencia directa.',
   medios: [
-    {
-      titulo: 'Transferencia Bancaria (Banco Familiar)',
-      dato: '813467643',
-      nota: 'Titular: Jhoan Ramirez | Ced: 7007909'
-    }
+    { titulo: 'Banco Familiar · Cuenta', dato: '813467643', nota: 'Para transferencias desde otros bancos', numero: true },
+    { titulo: 'Banco Familiar · Desde Familiar', dato: '81-3467643', nota: 'Transferencia entre cuentas Familiar', numero: true },
+    { titulo: 'Titular', dato: 'Jhoan Ramirez', nota: 'Jhoan Ramirez Orden Lorena Villalba' },
+    { titulo: 'Cédula de identidad', dato: '7007909', nota: 'CI del titular', numero: true },
+    { titulo: 'Alias Eko', dato: '7007909', nota: 'Billetera Eko', numero: true },
+    { titulo: 'Teléfono', dato: '+595961751338', nota: 'Consultas por transferencias', numero: true },
   ],
 };
+
+async function copiarTexto(texto, mensajeOk) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    aviso(mensajeOk);
+    return true;
+  } catch {
+    await promptModal({
+      titulo: 'Copiá este dato',
+      mensaje: 'Tu navegador no permitió copiar automáticamente. Copialo a mano:',
+      valor: texto,
+      soloLectura: true,
+      textoOk: 'Aceptar',
+      textoCancelar: 'Cerrar',
+    });
+    return false;
+  }
+}
+
+export function agradecerApoyo() {
+  const modal = abrirModal({
+    titulo: '¡Gracias!',
+    html: `<div class="ayuda-contenido">
+      <div class="apoyo-gracias">${icono('corazon')}<span>Gracias por bancar Mis gastos. Tu apoyo ayuda a que siga gratuita y sin anuncios.</span></div>
+      <p>Los cambios y mejoras se publican en la web de GitHub. Podés ver las novedades en <strong>cudev73.github.io/misgastospy</strong>.</p>
+    </div>`,
+    acciones: `<a class="btn btn-secundario" href="https://cudev73.github.io/misgastospy/" target="_blank" rel="noopener">${icono('arriba')} Ver en GitHub</a>
+      <button class="btn btn-primario" type="button" data-modal-ok>Listo</button>`,
+  });
+  modal.el.querySelector('[data-modal-ok]').addEventListener('click', () => modal.cerrar());
+}
 
 export function renderApoyo() {
   const mensaje = $('apoyo-mensaje');
   if (mensaje && APOYO.mensaje) mensaje.textContent = APOYO.mensaje;
   const cont = $('apoyo-metodos');
   if (!cont) return;
-  const medios = (Array.isArray(APOYO.medios) ? APOYO.medios : []).filter((m) => m && (m.url || m.dato));
+  const medios = (Array.isArray(APOYO.medios) ? APOYO.medios : []).filter((m) => m && m.dato);
   if (!medios.length) {
-    cont.innerHTML = '<p class="texto-small">Todavía no hay medios de pago publicados. Mientras tanto, podés ayudar compartiendo la app o siguiendo el proyecto en GitHub.</p>';
+    cont.innerHTML = '<p class="texto-small">Todavía no hay datos de transferencia publicados. Podés ayudar compartiendo la app.</p>';
     cont.onclick = null;
     return;
   }
   cont.innerHTML = medios.map((m, i) => {
-    const titulo = `<strong>${esc(m.titulo || 'Apoyar el proyecto')}</strong>`;
+    const titulo = `<strong class="apoyo-titulo">${esc(m.titulo || 'Transferencia')}</strong>`;
     const nota = m.nota ? `<span class="texto-small">${esc(m.nota)}</span>` : '';
-    if (m.url) {
-      return `<div class="apoyo-metodo">
-        ${titulo}${nota}
-        <div><a class="btn btn-secundario" href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.texto || 'Abrir')}</a></div>
-      </div>`;
-    }
+    const claseDato = m.numero ? 'apoyo-dato apoyo-numero' : 'apoyo-dato';
     return `<div class="apoyo-metodo">
       ${titulo}${nota}
       <div class="apoyo-dato-fila">
-        <span class="apoyo-dato">${esc(m.dato)}</span>
-        <button class="btn btn-secundario" type="button" data-copiar-apoyo="${i}">Copiar</button>
+        <span class="${claseDato}">${esc(m.dato)}</span>
+        <button class="btn btn-secundario btn-copiar" type="button" data-copiar-apoyo="${i}" aria-label="Copiar ${esc(m.titulo || 'dato')}">${icono('copiar')} Copiar</button>
       </div>
     </div>`;
   }).join('');
@@ -55,12 +76,7 @@ export function renderApoyo() {
     if (!btn) return;
     const medio = medios[Number(btn.dataset.copiarApoyo)];
     if (!medio?.dato) return;
-    try {
-      await navigator.clipboard.writeText(medio.dato);
-      aviso('Dato copiado.');
-    } catch {
-      window.prompt('Copiá este dato:', medio.dato);
-    }
+    await copiarTexto(medio.dato, 'Dato copiado. ¡Gracias por colaborar!');
   };
 }
 
@@ -76,10 +92,5 @@ export async function compartirApp(estado) {
       if (err?.name === 'AbortError') return;
     }
   }
-  try {
-    await navigator.clipboard.writeText(url);
-    aviso('Enlace copiado para compartir.');
-  } catch {
-    window.prompt('Copiá este enlace para compartir:', url);
-  }
+  await copiarTexto(url, 'Enlace copiado para compartir. ¡Gracias!');
 }

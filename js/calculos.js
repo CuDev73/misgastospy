@@ -15,11 +15,13 @@ export const REGLAS = [
   [/alquiler|alquileres|luz|ande|agua|essap|internet|gas|condominio|expensas|municipalidad|recoleccion|alumbrado/i, 'Hogar'],
   [/curso|colegio|escuela|instituto|universidad|academia|libro|matricula|capacitacion/i, 'Educación'],
 ];
+// Paletas cálidas de estilo pixel-art. El nombre se conserva por compatibilidad
+// con los datos guardados; el color se aplica en js/apariencia.js.
 export const PALETAS = {
-  quixotic: '#0E8A47',
-  petroleo: '#0F4C5C',
-  grafito: '#2F3E46',
-  vino: '#7A3040',
+  quixotic: '#e85d04',
+  petroleo: '#1d7a6b',
+  grafito: '#5b4636',
+  vino: '#a52a3a',
   personalizada: null,
 };
 
@@ -57,7 +59,7 @@ export function derivarCategoriasIniciales() {
 export function estadoInicial() {
   return {
     settings: {
-      nombre: 'Mis gastos', modo: 'claro', paleta: 'quixotic', acento: '#0E8A47',
+      nombre: 'Mis gastos', modo: 'claro', paleta: 'quixotic', acento: '#e85d04',
       icono: null, presupuesto: 0, presupuestosCategoria: {}, pin: null,
       usuario: '', ingresoMensual: 0, onboarding: false,
     },
@@ -627,6 +629,20 @@ export function cambiarEstadoMeta(estado, metaId, nuevoEstadoMeta, fecha = hoyIS
   meta.estado = nuevoEstadoMeta;
   meta.actualizadoEn = fecha;
   return { estado: base, meta };
+}
+
+export function eliminarMeta(estado, metaId) {
+  const base = clonarEstado(estado);
+  asegurarColecciones(base);
+  const meta = metaPorId(base, metaId);
+  if (!meta) return { error: 'La meta no existe.' };
+  if (meta.modo === 'reservado' && saldoMeta(base, metaId) > 0) {
+    return { error: 'No se puede eliminar una meta reservada con saldo. Liberá o transferí el saldo primero.' };
+  }
+  base.metasAhorro = base.metasAhorro.filter((m) => m.id !== metaId);
+  base.operacionesAhorro = base.operacionesAhorro.filter((o) => o.metaId !== metaId);
+  base.eventosAhorro = base.eventosAhorro.filter((e) => e.metaId !== metaId);
+  return { estado: base };
 }
 
 export function liberarSaldoParaArchivar(estado, metaId, fecha = hoyISO()) {

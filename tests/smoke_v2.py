@@ -9,7 +9,8 @@ with sync_playwright() as p:
     page = ctx.new_page()
     page.on("pageerror", lambda e: errores.append(f"pageerror: {e}"))
     page.on("console", lambda m: errores.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
-    page.on("dialog", lambda d: d.accept())
+    dialogos_nativos = []
+    page.on("dialog", lambda d: (dialogos_nativos.append(d.message), d.accept()))
     page.goto(URL, wait_until="networkidle")
 
     # Presentacion inicial (onboarding): nombre, ingreso y presupuesto sugerido
@@ -25,8 +26,8 @@ with sync_playwright() as p:
     page.click("#onb-siguiente")
     page.click("#onb-siguiente")
     assert page.is_visible('[data-onb-paso="3"]')
-    assert "Metas de ahorro" in page.inner_text('[data-onb-paso="3"]')
-    assert page.inner_text("#onb-siguiente") == "Listo"
+    assert "metas de ahorro" in page.inner_text('[data-onb-paso="3"]').lower()
+    assert page.inner_text("#onb-siguiente").lower() == "listo"
     page.click("#onb-siguiente")
     page.wait_for_selector("#onboarding", state="hidden")
     assert page.evaluate("""async () => {
@@ -45,37 +46,45 @@ with sync_playwright() as p:
             assert page.is_visible("#subvista-presupuesto") and page.is_hidden("#subvista-fijos")
             assert page.is_hidden("#aj-presupuesto")
         if vista == "ahorros":
-            assert page.is_visible("#ayuda-metas")
-            assert "¿Qué es una meta de ahorro?" in page.inner_text("#ayuda-metas")
+            # La explicacion vive en el icono de ayuda global (modal), no en una tarjeta fija.
+            assert page.locator("#ayuda-metas").count() == 0
+            page.click('[data-ayuda="ahorros"]')
+            page.wait_for_selector(".modal-caja")
+            assert "meta de ahorro" in page.inner_text(".modal-caja").lower()
+            page.click(".modal-caja [data-modal-ok]")
+            page.wait_for_selector(".modal-caja", state="detached")
         if vista == "ajustes":
             assert page.is_visible("#apoyo-proyecto")
-            assert "Apoyá el proyecto" in page.inner_text("#apoyo-proyecto")
-            assert "compartiendo" in page.inner_text("#apoyo-metodos")
+            assert "apoyá el proyecto" in page.inner_text("#apoyo-proyecto").lower()
+            datos_apoyo = page.inner_text("#apoyo-metodos")
+            for dato in ["813467643", "81-3467643", "Jhoan Ramirez", "7007909", "+595961751338"]:
+                assert dato in datos_apoyo, (dato, datos_apoyo)
+            assert "otros bancos" in datos_apoyo
             assert page.get_attribute("#apoyo-github", "href") == "https://github.com/CuDev73/misgastospy"
-    print("OK 5 secciones + Presupuesto propio + explicacion de metas + apoyo al proyecto")
+    print("OK 5 secciones + Presupuesto propio + ayuda global de metas + apoyo por transferencia")
 
-    # Navegacion inferior: 6 lugares, "+" central 44x44 recto verde suave, iconos 20px y etiquetas 11px
+    # Navegacion inferior: 6 lugares, "+" central 48x48 pixel-art, iconos 22px y etiquetas 11.5px
     nav = page.evaluate("""() => {
       const bar = document.querySelector('.barra-inferior');
       const items = [...bar.querySelectorAll('.nav-item')];
       const mas = bar.querySelector('.nav-mas');
       const csMas = getComputedStyle(mas);
       const item = items.find(x => x.dataset.vista === 'panel');
-      const svg = item.querySelector('svg');
+      const ico = item.querySelector('.icono-pixel');
       return {
         cantidad: items.length,
         etiquetas: items.map(x => x.textContent.trim()).filter(Boolean),
-        mas: [mas.getBoundingClientRect().width, mas.getBoundingClientRect().height, csMas.borderRadius, csMas.backgroundColor, csMas.borderTopWidth],
-        icono: svg.getBoundingClientRect().width,
+        mas: [Math.round(mas.getBoundingClientRect().width), Math.round(mas.getBoundingClientRect().height), csMas.borderRadius, csMas.backgroundColor, csMas.borderTopWidth],
+        icono: Math.round(ico.getBoundingClientRect().width),
         etiqueta: getComputedStyle(item).fontSize,
         alto: item.getBoundingClientRect().height,
       };
     }""")
     assert nav["cantidad"] == 6, nav
     assert nav["etiquetas"] == ["Inicio", "Movimientos", "Presupuesto", "Ahorros", "Ajustes"], nav
-    assert nav["mas"] == [44, 44, "0px", "rgb(226, 241, 233)", "1px"], nav["mas"]
-    assert nav["icono"] == 20 and nav["etiqueta"] == "11px" and nav["alto"] >= 44, nav
-    print("OK barra inferior 6 lugares + boton central 44px recto verde suave")
+    assert nav["mas"] == [48, 48, "0px", "rgb(232, 93, 4)", "3px"], nav["mas"]
+    assert nav["icono"] == 22 and nav["etiqueta"] == "11.5px" and nav["alto"] >= 44, nav
+    print("OK barra inferior 6 lugares + boton central pixel-art 48px naranja")
 
     # Alta manual desde el boton central con formato de miles en vivo
     page.click('.barra-inferior [data-vista="movimientos"]')
@@ -125,6 +134,7 @@ with sync_playwright() as p:
     page.click("#f-toggle-categoria")
     assert page.is_visible("#f-nueva-categoria-fila")
     page.fill("#f-nueva-categoria-nombre", "Servicios")
+    page.eval_on_selector("#f-crear-categoria", "el => el.scrollIntoView({ block: 'center' })")
     page.click("#f-crear-categoria")
     page.wait_for_selector("text=Categoría \"Servicios\" creada.")
     assert page.input_value("#f-categoria") == "Servicios", page.input_value("#f-categoria")
@@ -135,7 +145,7 @@ with sync_playwright() as p:
     page.click("#guardar-fijo")
     page.wait_for_selector("#lista-recurrentes >> text=Alquiler")
     assert "Servicios" in page.inner_text("#lista-recurrentes")
-    assert "3 días antes" in page.inner_text("#lista-recurrentes")
+    assert "3 días antes" in page.inner_text("#lista-recurrentes").lower()
     print("OK fijo con categoria inline, recordatorio configurable y auto-post")
 
     # Presupuesto como apartado propio: techo total + presupuesto por categoria
@@ -161,9 +171,12 @@ with sync_playwright() as p:
     assert edit.input_value() == "30.000"
     edit.dispatch_event("change")
     page.wait_for_selector("#lista-presupuestos >> text=de ₲ 30.000")
-    # quitar presupuesto por categoria
+    # quitar presupuesto por categoria (confirmacion con modal propio, no confirm nativo)
     page.click('#lista-presupuestos [data-presupuesto-quitar="Alimentos"]')
+    page.wait_for_selector(".modal-caja")
+    page.click(".modal-caja [data-modal-ok]")
     page.wait_for_selector("text=Presupuesto quitado.")
+    page.wait_for_selector(".modal-caja", state="detached")
     assert "Todavía no creaste presupuestos por categoría" in page.inner_text("#lista-presupuestos")
     # volver a crearlo para probar el resumen
     page.select_option("#presupuesto-nueva-categoria", "Alimentos")
@@ -179,7 +192,7 @@ with sync_playwright() as p:
     # Inicio muestra los fijos del mes y el disponible con ellos descontados
     page.click('.barra-inferior [data-vista="panel"]')
     assert "₲ 250.000" in page.inner_text("#kpi-fijos"), page.inner_text("#kpi-fijos")
-    assert "1 fijo activo" in page.inner_text("#kpi-fijos-detalle"), page.inner_text("#kpi-fijos-detalle")
+    assert "1 fijo activo" in page.inner_text("#kpi-fijos-detalle").lower(), page.inner_text("#kpi-fijos-detalle")
     assert "₲ 37.500" in page.inner_text("#kpi-podes-gastar"), page.inner_text("#kpi-podes-gastar")
     print("OK Inicio muestra fijos del mes y 'Disponible' descuenta fijos y gastos")
 
@@ -215,7 +228,7 @@ with sync_playwright() as p:
     cat_ingreso = page.locator("#m-categoria option").all_inner_texts()
     assert cat_ingreso == ["Sueldo", "Venta", "Otro ingreso"], cat_ingreso
     color_ingreso = page.evaluate("getComputedStyle(document.querySelector('#selector-tipo .ingreso')).color")
-    assert color_egreso == "rgb(163, 45, 45)" and color_ingreso == "rgb(59, 109, 17)", (color_egreso, color_ingreso)
+    assert color_egreso == "rgb(189, 47, 37)" and color_ingreso == "rgb(35, 122, 59)", (color_egreso, color_ingreso)
     page.fill("#m-monto", "50000")
     assert page.input_value("#m-monto") == "50.000"
     page.fill("#m-comercio", "Sueldo")
@@ -225,38 +238,49 @@ with sync_playwright() as p:
     assert "₲ 50.000" in page.inner_text("#kpi-ingresos"), page.inner_text("#kpi-ingresos")
     print("OK selector Egreso (rojo, por defecto) / Ingreso (verde) + categorias de ingreso + guardar ingreso")
 
-    # Estetica: plana, bordes 1px, recta (radios 0px), Inter 400/500, 20px monto grande, tabular-nums
+    # Estetica pixel-art cálida: bordes 2px, recta (radios 0px), sombras duras, sin gradientes,
+    # fuentes pixel locales (Pixelify Sans / Press Start 2P / VT323) y monto grande de 36px.
     estilo = page.evaluate("""() => {
       const cs = (sel) => getComputedStyle(document.querySelector(sel));
       const card = cs('.card'), input = cs('.input'), btn = cs('.btn-primario');
       const visibles = [...document.querySelectorAll('body *')].filter(e => e.offsetParent !== null);
       return {
-        card: [card.borderTopWidth, card.borderTopStyle, card.borderRadius, card.boxShadow],
+        card: [card.borderTopWidth, card.borderTopStyle, card.borderRadius],
+        cardSombra: card.boxShadow,
         input: [input.borderTopWidth, input.borderTopStyle, input.borderRadius],
         btn: [btn.borderTopWidth, btn.borderTopStyle, btn.borderRadius],
         monto: cs('.monto-grande').fontSize,
-        pesos: [...new Set(visibles.map(e => getComputedStyle(e).fontWeight))].sort(),
         gradientes: visibles.filter(e => getComputedStyle(e).backgroundImage !== 'none').length,
         sombras: visibles.filter(e => getComputedStyle(e).boxShadow !== 'none').length,
+        fuentesListas: [
+          document.fonts.check('16px "Pixelify Sans"'),
+          document.fonts.check('16px "Press Start 2P"'),
+          document.fonts.check('16px "VT323"'),
+        ],
+        bodyFuente: cs('body').fontFamily,
+        radii: [...new Set(visibles.map(e => getComputedStyle(e).borderRadius))],
       };
     }""")
-    assert estilo["card"] == ["1px", "solid", "0px", "none"], estilo["card"]
-    assert estilo["input"] == ["1px", "solid", "0px"], estilo["input"]
-    assert estilo["btn"] == ["1px", "solid", "0px"], estilo["btn"]
-    assert estilo["monto"] == "20px", estilo["monto"]
-    assert set(estilo["pesos"]) <= {"400", "500"}, estilo["pesos"]
-    assert estilo["gradientes"] == 0 and estilo["sombras"] == 0, estilo
+    assert estilo["card"] == ["2px", "solid", "0px"], estilo["card"]
+    assert "4px 4px 0px" in estilo["cardSombra"], estilo["cardSombra"]
+    assert estilo["input"] == ["2px", "solid", "0px"], estilo["input"]
+    assert estilo["btn"] == ["2px", "solid", "0px"], estilo["btn"]
+    assert estilo["monto"] == "36px", estilo["monto"]
+    assert estilo["gradientes"] == 0 and estilo["sombras"] > 0, estilo
+    assert all(estilo["fuentesListas"]), estilo["fuentesListas"]
+    assert "Pixelify Sans" in estilo["bodyFuente"], estilo["bodyFuente"]
+    assert estilo["radii"] == ["0px"], estilo["radii"]
     tabular = page.evaluate("getComputedStyle(document.querySelector('#kpi-gastado')).fontVariantNumeric")
     assert "tabular-nums" in tabular, tabular
-    print("OK estetica: plano, bordes 1px, recta (radios 0px), pesos 400/500, monto 20px, sin sombras/gradientes, tabular-nums")
+    print("OK estetica pixel-art: bordes 2px, recta, sombras duras, fuentes pixel locales, monto 36px, tabular-nums")
 
     # Personalizacion
     page.click("#alternar-modo")
     assert page.get_attribute("html", "data-modo") == "oscuro"
-    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ok').trim().toLowerCase()") == "#c0dd97"
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ok').trim().toLowerCase()") == "#a6e86b"
     page.click('.barra-inferior [data-vista="ajustes"]')
     page.click('.paleta[data-paleta="vino"]')
-    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()") == "#7A3040"
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().toLowerCase()") == "#c46e6f"
     page.fill("#aj-nombre", "Control")
     assert page.title() == "Control"
     print("OK modo oscuro + paleta + nombre")
@@ -327,5 +351,6 @@ with sync_playwright() as p:
 
     print("ERRORES DE CONSOLA:", errores if errores else "ninguno")
     assert not errores, errores
+    assert not dialogos_nativos, dialogos_nativos
     browser.close()
 print("VERIFICACION PASO 2: exit 0")

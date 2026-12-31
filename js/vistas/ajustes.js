@@ -13,36 +13,62 @@ export function sincronizarAjustes() {
   renderApoyo();
 }
 
-// Lista las categorías personalizables agrupadas por tipo, en tarjetas compactas.
+let verTodasCategorias = false;
+const CATEGORIAS_PRINCIPALES = ['Alimentos', 'Transporte', 'Hogar', 'Suscripciones'];
+
+export function alternarVerTodasCategorias() {
+  verTodasCategorias = !verTodasCategorias;
+  renderizarCategoriasAdmin();
+  return verTodasCategorias;
+}
+
+function tarjetaCategoria(c) {
+  const iconoId = `cat-icono-${c.id}`;
+  return `<div class="cat-card${c.activo ? '' : ' inactiva'}" data-cat-id="${esc(c.id)}">
+    <div class="cat-card-top">
+      <label class="cat-icono-btn" for="${esc(iconoId)}" title="Cambiar icono">
+        ${c.icono ? `<img src="${esc(c.icono)}" alt="Icono de ${esc(c.nombre)}" />` : '<span aria-hidden="true">＋</span>'}
+      </label>
+      <input type="file" accept="image/*" class="oculto" data-cat-icono="${esc(c.id)}" id="${esc(iconoId)}" aria-label="Icono de ${esc(c.nombre)}" />
+      <input type="color" class="cat-color-input" data-cat-color="${esc(c.id)}" value="${esc(c.color || '#e85d04')}" aria-label="Color de ${esc(c.nombre)}" />
+      <input class="input cat-nombre-input" value="${esc(c.nombre)}" data-cat-nombre="${esc(c.id)}" aria-label="Nombre de ${esc(c.nombre)}" maxlength="32" />
+    </div>
+    <div class="cat-card-acciones">
+      <span class="badge cat-tipo-tag">${c.activo ? 'Activa' : 'Inactiva'}</span>
+      <button class="btn-texto" data-cat-toggle="${esc(c.id)}" type="button">${c.activo ? 'Desactivar' : 'Activar'}</button>
+      <button class="btn-texto" data-cat-borrar="${esc(c.id)}" type="button">Borrar</button>
+    </div>
+  </div>`;
+}
+
+// Lista compacta: por defecto muestra las categorías principales activas;
+// «Ver todas» despliega el resto (ingresos, inactivas y personalizadas).
 export function renderizarCategoriasAdmin() {
   const cont = $('lista-categorias');
   if (!cont) return;
   const lista = todasCategorias(app.estado);
-  const grupos = [{ tipo: 'gasto', titulo: 'Gastos' }, { tipo: 'ingreso', titulo: 'Ingresos' }];
-  cont.innerHTML = grupos.map(({ tipo, titulo }) => {
-    const cats = lista.filter((c) => c.tipo === tipo);
-    return `<div class="cat-grupo">
-      <h3 class="texto-h3 cat-grupo-titulo">${titulo} <span class="muted">· ${cats.filter((c) => c.activo).length} activas de ${cats.length}</span></h3>
-      <div class="cat-grupo-lista">${cats.map((c) => {
-        const iconoId = `cat-icono-${c.id}`;
-        return `<div class="cat-card${c.activo ? '' : ' inactiva'}" data-cat-id="${esc(c.id)}">
-          <div class="cat-card-top">
-            <label class="cat-icono-btn" for="${esc(iconoId)}" title="Cambiar icono">
-              ${c.icono ? `<img src="${esc(c.icono)}" alt="Icono de ${esc(c.nombre)}" />` : '<span aria-hidden="true">＋</span>'}
-            </label>
-            <input type="file" accept="image/*" class="oculto" data-cat-icono="${esc(c.id)}" id="${esc(iconoId)}" aria-label="Icono de ${esc(c.nombre)}" />
-            <input type="color" class="cat-color-input" data-cat-color="${esc(c.id)}" value="${esc(c.color || '#0E8A47')}" aria-label="Color de ${esc(c.nombre)}" />
-            <input class="input cat-nombre-input" value="${esc(c.nombre)}" data-cat-nombre="${esc(c.id)}" aria-label="Nombre de ${esc(c.nombre)}" maxlength="32" />
-          </div>
-          <div class="cat-card-acciones">
-            <span class="badge cat-tipo-tag">${c.activo ? 'Activa' : 'Inactiva'}</span>
-            <button class="btn-texto" data-cat-toggle="${esc(c.id)}" type="button">${c.activo ? 'Desactivar' : 'Activar'}</button>
-            <button class="btn-texto" data-cat-borrar="${esc(c.id)}" type="button">Borrar</button>
-          </div>
-        </div>`;
-      }).join('')}</div>
+  const activasGasto = lista.filter((c) => c.tipo === 'gasto' && c.activo);
+  const principales = [
+    ...CATEGORIAS_PRINCIPALES.map((n) => activasGasto.find((c) => c.nombre === n)).filter(Boolean),
+    ...activasGasto.filter((c) => !CATEGORIAS_PRINCIPALES.includes(c.nombre)),
+  ].slice(0, 4);
+  let html = '';
+  if (!verTodasCategorias) {
+    html = `<div class="cat-grupo">
+      <h3 class="texto-h3 cat-grupo-titulo">Gastos principales <span class="muted">· ${lista.length} categorías en total</span></h3>
+      <div class="cat-grupo-lista">${principales.map(tarjetaCategoria).join('')}</div>
     </div>`;
-  }).join('');
+  } else {
+    html = [{ tipo: 'gasto', titulo: 'Gastos' }, { tipo: 'ingreso', titulo: 'Ingresos' }].map(({ tipo, titulo }) => {
+      const cats = lista.filter((c) => c.tipo === tipo);
+      return `<div class="cat-grupo">
+        <h3 class="texto-h3 cat-grupo-titulo">${titulo} <span class="muted">· ${cats.filter((c) => c.activo).length} activas de ${cats.length}</span></h3>
+        <div class="cat-grupo-lista">${cats.map(tarjetaCategoria).join('')}</div>
+      </div>`;
+    }).join('');
+  }
+  html += `<button class="btn btn-secundario btn-ver-todas-cat" type="button" data-cat-ver-todas>${verTodasCategorias ? 'Ver menos' : `Ver todas (${lista.length})`}</button>`;
+  cont.innerHTML = html;
 }
 
 export function exportarJSON() {

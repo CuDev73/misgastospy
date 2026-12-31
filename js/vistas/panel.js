@@ -48,6 +48,6 @@ export function renderPanel() {
   const recientes = estado.movimientos.slice()
     .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
     .slice(0, 5);
-  $('historial-reciente').innerHTML = recientes.length ? tablaHtml(recientes, false) : '<p class="texto-small">Todavía no cargaste ningún movimiento.</p>';
+  $('historial-reciente').innerHTML = recientes.length ? tablaHtml(recientes, false) : '<p class="texto-small">Sin movimientos todavía.</p>';
   $('panel-guia').classList.toggle('oculto', estado.movimientos.length > 0 || (estado.metasAhorro || []).length > 0);
 }

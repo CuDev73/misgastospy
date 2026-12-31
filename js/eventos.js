@@ -1,6 +1,7 @@
 import {
-  $, aviso, reducirImagen, gs, actualizarAvisoReservas,
+  $, esc, aviso, reducirImagen, gs, actualizarAvisoReservas,
   instalarFormatoDinero, parsearMonto, ponerMonto, etiquetaAviso,
+  confirmar, promptModal, abrirAyuda, abrirModal, pintarIconos,
 } from './ui.js';
 import { app, guardar, desbloquear } from './estado.js';
 import {
@@ -9,7 +10,7 @@ import {
   renombrarCategoria, fusionarCategorias, validarMovimientoImportado, validarRecurrenteImportado,
   excesoReserva, disponibleActual, reservaTotal,
   crearMeta, registrarOperacion, transferirAhorro, convertirModoMeta,
-  cambiarEstadoMeta, liberarSaldoParaArchivar, fusionarAhorros,
+  cambiarEstadoMeta, liberarSaldoParaArchivar, fusionarAhorros, eliminarMeta,
   saldoMeta, metaPorId,
 } from './calculos.js';
 import { derivarClave, deserializar } from './cifrado.js';
@@ -24,12 +25,12 @@ import {
 import { renderResumen } from './vistas/resumen.js';
 import { renderFijos, etiquetaDiaFijo, actualizarBotonAvisos } from './vistas/fijos.js';
 import { renderPresupuesto } from './vistas/presupuesto.js';
-import { exportarCSV, exportarJSON, sincronizarAjustes, renderizarCategoriasAdmin } from './vistas/ajustes.js';
+import { exportarCSV, exportarJSON, sincronizarAjustes, renderizarCategoriasAdmin, alternarVerTodasCategorias } from './vistas/ajustes.js';
 import { renderAhorros, renderDetalleMeta } from './vistas/ahorros.js';
 import { mostrarOnboarding } from './vistas/onboarding.js';
 import { procesarTicket } from './ocr.js';
 import { leerQR, parsearQRKuDE } from './qr.js';
-import { compartirApp } from './apoyo.js';
+import { compartirApp, agradecerApoyo } from './apoyo.js';
 import { solicitarYProbarRecordatorios } from './recordatorios.js';
 
 function debounce(fn, ms = 400) {
@@ -208,6 +209,7 @@ function enlazarCategoriasAdmin() {
     }
   });
   cont.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-cat-ver-todas]')) { alternarVerTodasCategorias(); return; }
     const b = e.target.closest('[data-cat-toggle], [data-cat-borrar]');
     if (!b || b.disabled) return;
     if (b.dataset.catToggle !== undefined) {
@@ -233,7 +235,7 @@ function enlazarCategoriasAdmin() {
       const cat = app.estado.categorias.find((c) => c.id === id);
       if (!cat) return;
       if (contarReferencias(app.estado, cat) > 0) { aviso(`No se puede borrar "${cat.nombre}": todavía se usa en movimientos o fijos.`); return; }
-      if (!confirm(`¿Borrar la categoría "${cat.nombre}"?`)) return;
+      if (!(await confirmar({ titulo: 'Borrar categoría', mensaje: `¿Borrar la categoría "${cat.nombre}"?`, textoOk: 'Borrar', peligro: true }))) return;
       const sim = structuredClone(app.estado);
       const catSim = sim.categorias.find((c) => c.id === id);
       if (!eliminarCategoria(sim, catSim)) { aviso('No se puede borrar la categoría.'); return; }
@@ -261,11 +263,38 @@ function limpiarFormMeta() {
   $('meta-modo').value = 'seguimiento';
   $('meta-fecha').value = '';
   $('meta-icono').value = '';
-  $('meta-color').value = '#0E8A47';
+  $('meta-color').value = '#e85d04';
   $('meta-inicial').value = '';
   $('meta-desc').value = '';
   $('titulo-meta').textContent = 'Nueva meta';
   $('meta-inicial').disabled = false;
+}
+
+function prepararAccionesEdicionMeta(meta) {
+  const bloque = $('meta-acciones-edicion');
+  if (!bloque) return;
+  if (!meta) { bloque.classList.add('oculto'); return; }
+  bloque.classList.remove('oculto');
+  const archivada = meta.estado === 'archivada';
+  const btnPausar = $('meta-edit-pausar');
+  const spanP = btnPausar.querySelector('[data-icono]');
+  if (spanP) spanP.dataset.icono = (meta.estado === 'pausada' || meta.estado === 'completada') ? 'reactivar' : 'pausar';
+  btnPausar.disabled = archivada;
+  btnPausar.title = meta.estado === 'activa' ? 'Pausar meta' : (meta.estado === 'completada' ? 'Reabrir meta' : 'Reactivar meta');
+  btnPausar.setAttribute('aria-label', btnPausar.title);
+  const btnConvertir = $('meta-edit-convertir');
+  const spanC = btnConvertir.querySelector('[data-icono]');
+  if (spanC) spanC.dataset.icono = meta.modo === 'reservado' ? 'seguimiento' : 'reservar';
+  btnConvertir.disabled = archivada;
+  btnConvertir.title = meta.modo === 'reservado' ? 'Cambiar a seguimiento' : 'Cambiar a reservado';
+  btnConvertir.setAttribute('aria-label', btnConvertir.title);
+  const btnArchivar = $('meta-edit-archivar');
+  btnArchivar.disabled = archivada;
+  btnArchivar.title = archivada ? 'Meta archivada' : 'Archivar meta';
+  btnArchivar.setAttribute('aria-label', btnArchivar.title);
+  $('meta-edit-eliminar').title = 'Eliminar meta';
+  $('meta-edit-eliminar').setAttribute('aria-label', 'Eliminar meta');
+  pintarIconos(bloque);
 }
 
 function abrirFormMeta(meta = null) {
@@ -277,13 +306,15 @@ function abrirFormMeta(meta = null) {
     $('meta-modo').value = meta.modo || 'seguimiento';
     $('meta-fecha').value = meta.fechaObjetivo || '';
     $('meta-icono').value = meta.icono || '';
-    $('meta-color').value = meta.color || '#0E8A47';
+    $('meta-color').value = meta.color || '#e85d04';
     $('meta-desc').value = meta.descripcion || '';
     $('meta-inicial').value = '';
     $('meta-inicial').disabled = true; // el monto inicial solo al crear
     $('titulo-meta').textContent = 'Editar meta';
   }
+  prepararAccionesEdicionMeta(meta);
   $('panel-meta').classList.remove('oculto');
+  $('panel-meta').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function seleccionarMeta(metaId) {
@@ -295,6 +326,120 @@ function seleccionarMeta(metaId) {
   const t = $('meta-transferir-normal-monto'); if (t) t.value = '';
   renderDetalleMeta(metaId);
   $('panel-detalle-meta').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function abrirModalOperacionMeta(metaId, tipo) {
+  const meta = metaPorId(app.estado, metaId);
+  if (!meta) return;
+  if (meta.estado !== 'activa') return aviso('Solo las metas activas aceptan aportes o retiros.');
+  const esAporte = tipo === 'aporte';
+  const saldo = saldoMeta(app.estado, metaId);
+  const html = `
+    <div class="meta-modal-resumen">
+      <span>${esc(meta.nombre)}</span>
+      <strong>${gs(saldo)}</strong>
+    </div>
+    <div class="campo">
+      <label for="meta-modal-monto">Monto (Gs)</label>
+      <div class="dinero-campo">
+        <input id="meta-modal-monto" class="input precio input-dinero" type="text" inputmode="numeric" autocomplete="off" placeholder="0" />
+        <span class="dinero-sufijo" aria-hidden="true">Gs</span>
+      </div>
+    </div>
+    <p class="meta-modal-fecha"><span data-icono="seguimiento"></span> Fecha: hoy (${esc(hoyISO())})</p>
+    <div class="campo">
+      <label for="meta-modal-desc">Nota (opcional)</label>
+      <input id="meta-modal-desc" class="input" type="text" placeholder="${esAporte ? 'Ej: aguinaldo' : 'Ej: compra imprevista'}" />
+    </div>
+    <p id="meta-modal-error" class="texto-small texto-viejo oculto"></p>`;
+  const acciones = `<button class="btn btn-secundario" type="button" data-modal-cancelar>Cancelar</button>
+    <button class="btn ${esAporte ? 'btn-primario' : 'btn-secundario'}" type="button" data-modal-ok>${esAporte ? 'Aportar' : 'Retirar'}</button>`;
+  const modal = abrirModal({ titulo: esAporte ? 'Aportar a la meta' : 'Retirar de la meta', html, acciones });
+  pintarIconos(modal.el);
+  const input = modal.el.querySelector('#meta-modal-monto');
+  const desc = modal.el.querySelector('#meta-modal-desc');
+  const err = modal.el.querySelector('#meta-modal-error');
+  const ok = modal.el.querySelector('[data-modal-ok]');
+  modal.el.querySelector('[data-modal-cancelar]').addEventListener('click', () => modal.cerrar());
+  const enviar = async () => {
+    if (ok.disabled) return;
+    const monto = parsearMonto(input.value);
+    if (!Number.isInteger(monto) || monto <= 0) {
+      err.textContent = 'Ingresá un monto mayor a cero.';
+      err.classList.remove('oculto');
+      input.focus();
+      return;
+    }
+    ok.disabled = true;
+    try {
+      const r = registrarOperacion(app.estado, {
+        metaId, tipo, monto, fecha: hoyISO(), descripcion: desc.value.trim(),
+      });
+      if (r.error) { err.textContent = r.error; err.classList.remove('oculto'); return; }
+      await guardar(r.estado);
+      app.estado = r.estado;
+      modal.cerrar();
+      renderAhorros();
+      aviso(esAporte ? 'Aporte registrado.' : 'Retiro registrado.');
+    } catch (e) {
+      console.error(e);
+      err.textContent = 'No se pudo guardar la operación.';
+      err.classList.remove('oculto');
+    } finally {
+      if (!modal.cerrado) ok.disabled = false;
+    }
+  };
+  ok.addEventListener('click', enviar);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); enviar(); } });
+  setTimeout(() => input.focus(), 0);
+}
+
+async function convertirModoMetaConConfirmacion(meta, btn = null) {
+  if (!meta) return false;
+  if (meta.estado === 'archivada') { aviso('No se puede convertir una meta archivada.'); return false; }
+  const saldo = saldoMeta(app.estado, meta.id);
+  const modoNuevo = meta.modo === 'reservado' ? 'seguimiento' : 'reservado';
+  const dispActual = disponibleActual(app.estado);
+  const resTotal = reservaTotal(app.estado);
+  let preview = '';
+  if (modoNuevo === 'reservado') {
+    const nuevaReserva = resTotal + saldo;
+    const nuevoDisponible = dispActual - nuevaReserva;
+    preview = `Vas a pasar "${meta.nombre}" a modo RESERVADO.\nSaldo afectado: ${gs(saldo)}.\nDisponible real actual: ${gs(dispActual - resTotal)}.\nDisponible real después: ${gs(nuevoDisponible)}.`;
+    if (nuevaReserva > dispActual) {
+      aviso(`No se puede convertir: faltan ${gs(nuevaReserva - dispActual)} de disponible para reservar ese saldo.`);
+      return false;
+    }
+  } else {
+    const nuevaReserva = resTotal - saldo;
+    const nuevoDisponible = dispActual - nuevaReserva;
+    preview = `Vas a pasar "${meta.nombre}" a modo SEGUIMIENTO.\nSaldo afectado: ${gs(saldo)}.\nDisponible real actual: ${gs(dispActual - resTotal)}.\nDisponible real después: ${gs(nuevoDisponible)}.`;
+  }
+  const ok = await confirmar({
+    titulo: 'Cambiar modo de la meta',
+    mensaje: `${preview}\n\n¿Confirmás la conversión?`,
+    textoOk: 'Convertir',
+  });
+  if (!ok) return false;
+  if (btn?.disabled) return false;
+  if (btn) btn.disabled = true;
+  try {
+    const r = convertirModoMeta(app.estado, {
+      metaId: meta.id, modoNuevo, fecha: hoyISO(), descripcion: 'Conversión solicitada por el usuario',
+    });
+    if (r.error) { aviso(r.error); return false; }
+    await guardar(r.estado);
+    app.estado = r.estado;
+    renderAhorros();
+    aviso(`Modo cambiado a ${modoNuevo}.`);
+    return true;
+  } catch (err) {
+    console.error(err);
+    aviso('No se pudo guardar la conversión.');
+    return false;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 function enlazarAhorros() {
@@ -363,9 +508,19 @@ function enlazarAhorros() {
   });
 
   $('lista-metas').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-meta-ver]');
-    if (!b) return;
-    seleccionarMeta(b.dataset.metaVer);
+    const ver = e.target.closest('[data-meta-ver]');
+    if (ver) { seleccionarMeta(ver.dataset.metaVer); return; }
+    const aportar = e.target.closest('[data-meta-aportar]');
+    if (aportar) {
+      if (aportar.disabled) return;
+      abrirModalOperacionMeta(aportar.dataset.metaAportar, 'aporte');
+      return;
+    }
+    const retirar = e.target.closest('[data-meta-retirar]');
+    if (retirar) {
+      if (retirar.disabled) return;
+      abrirModalOperacionMeta(retirar.dataset.metaRetirar, 'retiro');
+    }
   });
 
   async function aplicarOperacion(tipo) {
@@ -403,6 +558,116 @@ function enlazarAhorros() {
     abrirFormMeta(meta);
   });
 
+  // Acciones dentro del formulario de edición (iconos): pausar/reactivar, cambiar modo, archivar y eliminar.
+  $('meta-edit-pausar').addEventListener('click', async () => {
+    const btn = $('meta-edit-pausar');
+    const meta = metaPorId(app.estado, $('meta-id').value);
+    if (!meta || meta.estado === 'archivada') return aviso('Una meta archivada no se puede pausar.');
+    const nuevo = meta.estado === 'activa' ? 'pausada' : 'activa';
+    if (meta.estado === 'completada') {
+      const ok = await confirmar({ titulo: 'Reabrir meta', mensaje: `¿Reabrir "${meta.nombre}"? Volverá a aceptar operaciones.`, textoOk: 'Reabrir' });
+      if (!ok) return;
+    }
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const r = cambiarEstadoMeta(app.estado, meta.id, nuevo);
+      if (r.error) return aviso(r.error);
+      await guardar(r.estado);
+      app.estado = r.estado;
+      renderAhorros();
+      const actualizada = metaPorId(app.estado, meta.id);
+      if (actualizada) prepararAccionesEdicionMeta(actualizada);
+      aviso(nuevo === 'pausada' ? 'Meta pausada.' : 'Meta reactivada.');
+    } catch (err) {
+      console.error(err);
+      aviso('No se pudo guardar el cambio.');
+    } finally { btn.disabled = false; }
+  });
+
+  $('meta-edit-convertir').addEventListener('click', async () => {
+    const btn = $('meta-edit-convertir');
+    const meta = metaPorId(app.estado, $('meta-id').value);
+    if (!meta) return;
+    const ok = await convertirModoMetaConConfirmacion(meta, btn);
+    if (!ok) return;
+    const actualizada = metaPorId(app.estado, meta.id);
+    if (actualizada) prepararAccionesEdicionMeta(actualizada);
+  });
+
+  $('meta-edit-archivar').addEventListener('click', async () => {
+    const btn = $('meta-edit-archivar');
+    const id = $('meta-id').value;
+    const meta = metaPorId(app.estado, id);
+    if (!meta) return;
+    if (meta.estado === 'archivada') return aviso('La meta ya está archivada.');
+    const saldo = saldoMeta(app.estado, meta.id);
+    if (meta.modo === 'reservado' && saldo > 0) {
+      app.mostrarResolver = meta.id;
+      if (app.metaSeleccionada === meta.id) renderDetalleMeta(meta.id);
+      aviso('Tiene saldo reservado: liberá o transferí el saldo desde el detalle antes de archivar.');
+      return;
+    }
+    const ok = await confirmar({
+      titulo: 'Archivar meta',
+      mensaje: `¿Archivar "${meta.nombre}"? Conserva su historial, pero no aceptará operaciones.`,
+      textoOk: 'Archivar',
+    });
+    if (!ok) return;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const r = cambiarEstadoMeta(app.estado, meta.id, 'archivada');
+      if (r.error) return aviso(r.error);
+      await guardar(r.estado);
+      app.estado = r.estado;
+      $('panel-meta').classList.add('oculto');
+      if (app.metaSeleccionada === meta.id) {
+        app.metaSeleccionada = null;
+        app.mostrarResolver = null;
+        $('panel-detalle-meta').classList.add('oculto');
+      }
+      renderAhorros();
+      aviso('Meta archivada.');
+    } catch (err) {
+      console.error(err);
+      aviso('No se pudo archivar la meta.');
+    } finally { btn.disabled = false; }
+  });
+
+  $('meta-edit-eliminar').addEventListener('click', async () => {
+    const btn = $('meta-edit-eliminar');
+    const id = $('meta-id').value;
+    const meta = metaPorId(app.estado, id);
+    if (!meta) return;
+    const ok = await confirmar({
+      titulo: 'Eliminar meta',
+      mensaje: `¿Eliminar "${meta.nombre}" y todo su historial? No se puede deshacer.`,
+      textoOk: 'Eliminar',
+      peligro: true,
+    });
+    if (!ok) return;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const r = eliminarMeta(app.estado, meta.id);
+      if (r.error) { aviso(r.error); return; }
+      await guardar(r.estado);
+      app.estado = r.estado;
+      $('panel-meta').classList.add('oculto');
+      if (app.metaSeleccionada === meta.id) {
+        app.metaSeleccionada = null;
+        app.mostrarResolver = null;
+        $('panel-detalle-meta').classList.add('oculto');
+      }
+      renderAhorros();
+      aviso('Meta eliminada.');
+    } catch (err) {
+      console.error(err);
+      aviso('No se pudo eliminar la meta.');
+    } finally { btn.disabled = false; }
+  });
+
   $('meta-pausar').addEventListener('click', async () => {
     const btn = $('meta-pausar');
     const meta = metaPorId(app.estado, app.metaSeleccionada);
@@ -412,7 +677,8 @@ function enlazarAhorros() {
     if (meta.estado === 'activa') { nuevo = 'pausada'; msg = 'Meta pausada. Conserva su saldo e historial.'; }
     else if (meta.estado === 'pausada') { nuevo = 'activa'; msg = 'Meta reactivada.'; }
     else if (meta.estado === 'completada') {
-      if (!confirm(`¿Reabrir "${meta.nombre}"? Volverá a aceptar operaciones.`)) return;
+      const ok = await confirmar({ titulo: 'Reabrir meta', mensaje: `¿Reabrir "${meta.nombre}"? Volverá a aceptar operaciones.`, textoOk: 'Reabrir' });
+      if (!ok) return;
       nuevo = 'activa'; msg = 'Meta reabierta.';
     } else return;
     if (btn.disabled) return;
@@ -436,7 +702,12 @@ function enlazarAhorros() {
     const meta = metaPorId(app.estado, app.metaSeleccionada);
     if (!meta) return;
     if (meta.estado !== 'activa') return aviso('Solo una meta activa se puede marcar como completada.');
-    if (!confirm(`¿Marcar "${meta.nombre}" como completada? Conservará su saldo e historial. Para operar de nuevo habrá que reabrirla.`)) return;
+    const ok = await confirmar({
+      titulo: 'Completar meta',
+      mensaje: `¿Marcar "${meta.nombre}" como completada? Conservará su saldo e historial. Para operar de nuevo habrá que reabrirla.`,
+      textoOk: 'Completar',
+    });
+    if (!ok) return;
     if (btn.disabled) return;
     btn.disabled = true;
     try {
@@ -457,37 +728,7 @@ function enlazarAhorros() {
     const btn = $('meta-convertir');
     const meta = metaPorId(app.estado, app.metaSeleccionada);
     if (!meta) return;
-    if (meta.estado === 'archivada') return aviso('No se puede convertir una meta archivada.');
-    const saldo = saldoMeta(app.estado, meta.id);
-    const modoNuevo = meta.modo === 'reservado' ? 'seguimiento' : 'reservado';
-    const dispActual = disponibleActual(app.estado);
-    const resTotal = reservaTotal(app.estado);
-    let preview = '';
-    if (modoNuevo === 'reservado') {
-      const nuevaReserva = resTotal + saldo;
-      const nuevoDisponible = dispActual - nuevaReserva;
-      preview = `Vas a pasar "${meta.nombre}" a RESERVADO.\nSaldo afectado: ₲ ${saldo.toLocaleString('es-PY')}.\nDisponible real actual: ₲ ${(dispActual - resTotal).toLocaleString('es-PY')}.\nDisponible real después: ₲ ${nuevoDisponible.toLocaleString('es-PY')}.`;
-      if (nuevaReserva > dispActual) return aviso(`No se puede convertir: faltan ₲ ${(nuevaReserva - dispActual).toLocaleString('es-PY')} de disponible para reservar ese saldo.`);
-    } else {
-      const nuevaReserva = resTotal - saldo;
-      const nuevoDisponible = dispActual - nuevaReserva;
-      preview = `Vas a pasar "${meta.nombre}" a SEGUIMIENTO.\nSaldo afectado: ₲ ${saldo.toLocaleString('es-PY')}.\nDisponible real actual: ₲ ${(dispActual - resTotal).toLocaleString('es-PY')}.\nDisponible real después: ₲ ${nuevoDisponible.toLocaleString('es-PY')}.`;
-    }
-    if (!confirm(preview + '\n\n¿Confirmás la conversión?')) return;
-    if (btn.disabled) return;
-    btn.disabled = true;
-    try {
-      const r = convertirModoMeta(app.estado, { metaId: meta.id, modoNuevo, fecha: hoyISO(), descripcion: 'Conversión solicitada por el usuario' });
-      if (r.error) return aviso(r.error);
-      await guardar(r.estado);
-      app.estado = r.estado;
-    } catch (err) {
-      console.error(err);
-      aviso('No se pudo guardar la conversión.');
-      return;
-    } finally { btn.disabled = false; }
-    renderAhorros();
-    aviso(`Modo cambiado a ${modoNuevo}.`);
+    await convertirModoMetaConConfirmacion(meta, btn);
   });
 
   $('meta-archivar').addEventListener('click', async () => {
@@ -503,7 +744,7 @@ function enlazarAhorros() {
       $('meta-resolver').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return aviso('Esta meta tiene saldo reservado. Primero liberá o transferí el saldo, luego archivá.');
     }
-    if (!confirm(`¿Archivar "${meta.nombre}"? Conservará su información e historial, pero no aceptará operaciones.`)) return;
+    if (!(await confirmar({ titulo: 'Archivar meta', mensaje: `¿Archivar "${meta.nombre}"? Conservará su información e historial, pero no aceptará operaciones.`, textoOk: 'Archivar' }))) return;
     if (btn.disabled) return;
     btn.disabled = true;
     try {
@@ -529,7 +770,7 @@ function enlazarAhorros() {
     if (!meta) return;
     const saldo = saldoMeta(app.estado, meta.id);
     if (saldo <= 0) return aviso('La meta no tiene saldo para liberar.');
-    if (!confirm(`¿Liberar ${gs(saldo)} de "${meta.nombre}" al disponible? Se registrará un retiro de resolución y la meta quedará en saldo 0 (sin cambiar su estado actual).`)) return;
+    if (!(await confirmar({ titulo: 'Liberar saldo', mensaje: `¿Liberar ${gs(saldo)} de "${meta.nombre}" al disponible? Se registrará un retiro de resolución y la meta quedará en saldo 0.`, textoOk: 'Liberar' }))) return;
     if (btn.disabled) return;
     btn.disabled = true;
     try {
@@ -556,7 +797,7 @@ function enlazarAhorros() {
     if (!Number.isInteger(monto) || monto <= 0) return aviso('Ingresá un monto entero mayor a cero.');
     const destino = metaPorId(app.estado, destinoId);
     if (!destino) return aviso('La meta destino no existe.');
-    if (!confirm(`¿Transferir ${gs(monto)} de "${meta.nombre}" a "${destino.nombre}"? El total reservado no cambiará.`)) return;
+    if (!(await confirmar({ titulo: 'Transferir entre metas', mensaje: `¿Transferir ${gs(monto)} de "${meta.nombre}" a "${destino.nombre}"? El total reservado no cambiará.`, textoOk: 'Transferir' }))) return;
     if (btn.disabled) return;
     btn.disabled = true;
     try {
@@ -588,7 +829,7 @@ function enlazarAhorros() {
     if (saldo <= 0) return aviso('La meta no tiene saldo para transferir.');
     const destino = metaPorId(app.estado, destinoId);
     if (!destino) return aviso('La meta destino no existe.');
-    if (!confirm(`¿Transferir ${gs(saldo)} de "${meta.nombre}" a "${destino.nombre}"? Se registrarán dos operaciones vinculadas (retiro y aporte) y el total reservado no cambiará.`)) return;
+    if (!(await confirmar({ titulo: 'Transferir saldo', mensaje: `¿Transferir ${gs(saldo)} de "${meta.nombre}" a "${destino.nombre}"? Se registrarán dos operaciones vinculadas y el total reservado no cambiará.`, textoOk: 'Transferir' }))) return;
     if (btn.disabled) return;
     btn.disabled = true;
     try {
@@ -612,6 +853,13 @@ function enlazarAhorros() {
 
 export function enlazar(alTerminarDesbloqueo) {
   instalarFormatoDinero();
+  pintarIconos();
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ayuda]');
+    if (!b) return;
+    e.preventDefault();
+    abrirAyuda(b.dataset.ayuda);
+  });
   document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => {
     const vista = b.dataset.vista;
     mostrarVista(vista, vista === 'presupuesto' ? { subvista: 'presupuesto' } : undefined);
@@ -799,7 +1047,7 @@ export function enlazar(alTerminarDesbloqueo) {
   });
 
   /* Fijos */
-  $('nuevo-fijo').addEventListener('click', () => {
+  function abrirNuevoFijo() {
     $('f-id').value = ''; $('f-nombre').value = ''; $('f-monto').value = '';
     $('f-tipo').value = 'fijo'; $('f-frecuencia').value = 'mensual';
     $('f-dia').value = '5'; $('f-cada-dias').value = '30';
@@ -812,7 +1060,8 @@ export function enlazar(alTerminarDesbloqueo) {
     sincronizarCamposFijo();
     $('panel-fijo').classList.remove('oculto');
     $('panel-fijo').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+  }
+  $('nuevo-fijo').addEventListener('click', abrirNuevoFijo);
   $('cerrar-fijo').addEventListener('click', () => $('panel-fijo').classList.add('oculto'));
   $('f-frecuencia').addEventListener('change', sincronizarCamposFijo);
   $('f-tipo').addEventListener('change', () => llenarCategoriasFijo());
@@ -821,8 +1070,10 @@ export function enlazar(alTerminarDesbloqueo) {
     const abrir = fila.classList.contains('oculto');
     fila.classList.toggle('oculto', !abrir);
     $('f-toggle-categoria').textContent = abrir ? 'Cancelar' : '＋ Nueva';
-    if (abrir) $('f-nueva-categoria-nombre').focus();
-    else $('f-nueva-categoria-nombre').value = '';
+    if (abrir) {
+      fila.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      $('f-nueva-categoria-nombre').focus({ preventScroll: true });
+    } else $('f-nueva-categoria-nombre').value = '';
   });
   $('f-crear-categoria').addEventListener('click', crearCategoriaDesdeFijo);
   $('f-nueva-categoria-nombre').addEventListener('keydown', (e) => {
@@ -900,7 +1151,7 @@ export function enlazar(alTerminarDesbloqueo) {
       return;
     }
     if (b.dataset.borrarfijo) {
-      if (!confirm(`¿Borrar "${r.nombre}"? Los movimientos ya registrados se conservan.`)) return;
+      if (!(await confirmar({ titulo: 'Borrar gasto fijo', mensaje: `¿Borrar "${r.nombre}"? Los movimientos ya registrados se conservan.`, textoOk: 'Borrar', peligro: true }))) return;
     }
     b.disabled = true;
     try {
@@ -963,6 +1214,15 @@ export function enlazar(alTerminarDesbloqueo) {
     b.addEventListener('click', () => mostrarVista('presupuesto', { subvista: b.dataset.subpresupuesto }));
   });
   $('presupuesto-ir-fijos').addEventListener('click', () => mostrarVista('presupuesto', { subvista: 'fijos' }));
+  $('presupuesto-ir-fijos-nuevo').addEventListener('click', () => {
+    mostrarVista('presupuesto', { subvista: 'fijos' });
+    abrirNuevoFijo();
+  });
+  $('acceso-ver-presupuesto').addEventListener('click', () => {
+    mostrarVista('presupuesto', { subvista: 'presupuesto' });
+    $('subvista-presupuesto').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('acceso-ver-fijos').addEventListener('click', () => mostrarVista('presupuesto', { subvista: 'fijos' }));
   $('presupuesto-total').addEventListener('change', async (e) => {
     const nuevo = Math.max(0, parsearMonto(e.target.value));
     const sim = structuredClone(app.estado);
@@ -1046,7 +1306,7 @@ export function enlazar(alTerminarDesbloqueo) {
     if (!btn || btn.disabled) return;
     const categoria = btn.dataset.presupuestoQuitar;
     if (!categoria) return;
-    if (!confirm(`¿Quitar el presupuesto de "${categoria}"?`)) return;
+    if (!(await confirmar({ titulo: 'Quitar presupuesto', mensaje: `¿Quitar el presupuesto de "${categoria}"?`, textoOk: 'Quitar', peligro: true }))) return;
     const sim = structuredClone(app.estado);
     if (sim.settings.presupuestosCategoria) delete sim.settings.presupuestosCategoria[categoria];
     btn.disabled = true;
@@ -1206,7 +1466,12 @@ export function enlazar(alTerminarDesbloqueo) {
     if (btn.disabled) return;
     if (!app.estado.settings.pin && !app.claveActiva) return aviso('La contraseña no está activa.');
     if (!app.claveActiva || !app.saltActivo) return aviso('Primero desbloqueá la app con tu contraseña.');
-    const pass = prompt('Ingresá tu contraseña actual para desactivar el cifrado:');
+    const pass = await promptModal({
+      titulo: 'Contraseña actual',
+      mensaje: 'Ingresá tu contraseña actual para desactivar el cifrado:',
+      tipo: 'password',
+      textoOk: 'Continuar',
+    });
     if (pass == null) return;
     btn.disabled = true;
     const prevEstado = app.estado;
@@ -1218,7 +1483,7 @@ export function enlazar(alTerminarDesbloqueo) {
       let datos = null;
       try { datos = await deserializar(registro, clave); } catch { datos = null; }
       if (!datos) return aviso('Contraseña incorrecta. El cifrado sigue activo.');
-      if (!confirm('¿Desactivar la contraseña? Los datos se guardarán sin cifrar en este dispositivo.')) return;
+      if (!(await confirmar({ titulo: 'Desactivar contraseña', mensaje: '¿Desactivar la contraseña? Los datos se guardarán sin cifrar en este dispositivo.', textoOk: 'Desactivar', peligro: true }))) return;
       const nuevo = structuredClone(app.estado);
       nuevo.settings.pin = null;
       app.estado = nuevo;
@@ -1256,6 +1521,7 @@ export function enlazar(alTerminarDesbloqueo) {
       aviso('No se pudo compartir el enlace.');
     });
   });
+  $('apoyo-agradecer').addEventListener('click', () => agradecerApoyo());
   $('exportar-json').addEventListener('click', exportarJSON);
   $('exportar-csv').addEventListener('click', exportarCSV);
   $('importar-disparar').addEventListener('click', () => $('importar-archivo').click());
@@ -1311,7 +1577,7 @@ export function enlazar(alTerminarDesbloqueo) {
   });
   $('borrar-todo').addEventListener('click', async () => {
     if (app.dbLecturaFallida) return aviso('No se pueden borrar los datos: falló la lectura inicial. Recargá la página.');
-    if (!confirm('¿Borrar todos los movimientos, fijos y ajustes de este dispositivo? No se puede deshacer.')) return;
+    if (!(await confirmar({ titulo: 'Borrar todos los datos', mensaje: '¿Borrar todos los movimientos, fijos y ajustes de este dispositivo? No se puede deshacer.', textoOk: 'Borrar todo', peligro: true }))) return;
     const btn = $('borrar-todo');
     if (btn.disabled) return;
     btn.disabled = true;
