@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   estadoInicial, normalizarEstado, crearCategoria, renombrarCategoria,
   resumenPresupuestosCategoria, recordatoriosFijos, validarRecurrenteImportado,
+  usaPresupuesto, balanceDelMes, presupuestoMensual, disponibleActual,
 } from '../js/calculos.js';
 import { formatearMiles, parsearMonto, etiquetaAviso } from '../js/ui.js';
 
@@ -135,4 +136,27 @@ test('validarRecurrenteImportado normaliza avisoDias con default 1', () => {
   assert.equal(validarRecurrenteImportado({ ...base, avisoDias: -1 }).avisoDias, -1);
   assert.equal(validarRecurrenteImportado({ ...base, avisoDias: '31' }).avisoDias, 31);
   assert.equal(validarRecurrenteImportado({ ...base, avisoDias: 'abc' }), null);
+});
+
+
+test('presupuesto opcional: desactivado no hay techo y el disponible es el balance real', () => {
+  const e = estadoInicial();
+  e.movimientos = [
+    { id: 'i1', tipo: 'ingreso', monto: 500000, fecha: '2026-12-01', categoria: 'Sueldo' },
+    { id: 'g1', tipo: 'gasto', monto: 120000, fecha: '2026-12-02', categoria: 'Alimentos' },
+  ];
+  e.settings.presupuesto = 300000;
+  assert.equal(usaPresupuesto(e), true);
+  assert.equal(presupuestoMensual(e, '2026-12'), 300000);
+  assert.equal(balanceDelMes(e, '2026-12'), 380000);
+  assert.equal(disponibleActual(e, '2026-12'), 180000);
+
+  e.settings.presupuestoActivo = false;
+  assert.equal(usaPresupuesto(e), false);
+  assert.equal(presupuestoMensual(e, '2026-12'), 0);
+  assert.equal(disponibleActual(e, '2026-12'), 380000);
+  const normal = normalizarEstado({ settings: { presupuestoActivo: false } });
+  assert.equal(normal.settings.presupuestoActivo, false);
+  assert.equal(normalizarEstado({ settings: {} }).settings.presupuestoActivo, true);
+  assert.equal(estadoInicial().settings.presupuestoActivo, true);
 });

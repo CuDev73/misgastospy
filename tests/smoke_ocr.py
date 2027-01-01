@@ -49,7 +49,7 @@ with sync_playwright() as p:
     assert r["sumaEsperada"] == 5500, r["sumaEsperada"]
     assert r["modoIva"] == "incluido", r["modoIva"]
     assert r["items"] == ["TOMATE 1KG — 3500", "COCA COLA 2L — 2000"], r["items"]
-    print("OK OCR: canvas 800->1600, binarizado adaptativo, items 2 lineas, total a pagar, IVA incluido")
+    print("OK OCR: canvas 800->1600 en gris con contraste (sin binarizar), items 2 lineas, total a pagar, IVA incluido")
 
     print("ERRORES DE CONSOLA:", errores if errores else "ninguno")
     assert not errores, errores

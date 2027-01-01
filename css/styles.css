@@ -858,17 +858,22 @@ input[type="checkbox"] { accent-color: var(--brand); width: 18px; height: 18px; 
 /* Paletas, ticket y QR */
 .paletas { display: flex; gap: 10px; flex-wrap: wrap; }
 .paleta {
-  width: 44px; height: 44px;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  min-width: 68px;
   border: 2px solid var(--borde);
   border-radius: 0;
-  padding: 3px;
+  padding: 5px;
   background: var(--superficie);
   box-shadow: 2px 2px 0 var(--sombra);
   cursor: pointer;
 }
 .paleta.activa { border-color: var(--borde-fuerte); outline: 2px solid var(--brand); outline-offset: 2px; }
-.paleta span { display: block; width: 100%; height: 100%; }
-.paleta-mezcla { display: grid !important; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
+.paleta-color { display: block; width: 100%; height: 26px; border: 2px solid var(--borde); }
+.paleta-nombre {
+  font-family: var(--fuente-ui); font-size: 11px; font-weight: 700;
+  line-height: 1.1; color: var(--texto); text-align: center;
+}
+.paleta-mezcla { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
 .paleta-mezcla i { display: block; }
 
 .ticket-vista {
@@ -1039,20 +1044,6 @@ input[type="checkbox"] { accent-color: var(--brand); width: 18px; height: 18px; 
   padding-top: 12px; border-top: 2px dashed var(--borde-claro);
 }
 
-/* Explicación corta arriba de Presupuesto y Gastos fijos */
-.presupuesto-explica {
-  background: var(--brand-soft);
-  border: 2px solid var(--borde);
-  box-shadow: 3px 3px 0 var(--sombra);
-  padding: 10px 12px;
-  font-size: 14px;
-  line-height: 1.5;
-  font-weight: 500;
-  color: var(--texto);
-  letter-spacing: 0;
-}
-.presupuesto-explica strong { color: var(--borde-fuerte); }
-
 /* Presupuesto */
 .resumen-presupuesto { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (min-width: 720px) { .resumen-presupuesto { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -1221,3 +1212,7 @@ html.con-modal, html.con-modal body { overflow: hidden; }
 
 a.btn { text-decoration: none; }
 button.btn-texto { font-family: var(--fuente-ui); }
+
+/* Checkbox con etiqueta en onboarding */
+.check-linea { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--texto); cursor: pointer; }
+.check-linea input { flex: none; }

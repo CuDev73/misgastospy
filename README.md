@@ -12,7 +12,7 @@ La hice porque quería algo lindo, claro y sin vueltas para manejar mis gastos, 
 ## Cómo empezar
 
 1. Entrá a la web desde el celular o la compu.
-2. La primera vez te hago cuatro preguntas cortas: tu nombre, tu ingreso mensual (opcional) y te propongo un presupuesto (el 80 % de lo que ganás, si querés lo cambiás).
+2. La primera vez te hago cuatro preguntas cortas: tu nombre, tu ingreso mensual (opcional) y si querés usar presupuesto mensual. Si lo activás, te propongo el 80 % de lo que ganás y lo podés cambiar; si lo desactivás, anotás gastos sin techo desde el principio.
 3. Podés instalar la app desde el navegador: en Android, menú → «Agregar a pantalla de inicio»; en iPhone, Compartir → «Agregar a pantalla de inicio». Después de la primera carga anda sin internet.
 4. En **Ajustes** (el engranaje de arriba a la derecha) están tu perfil, las categorías, la apariencia, la contraseña, los respaldos y la sección para apoyar el proyecto.
 
@@ -39,7 +39,7 @@ Después se abre el formulario, ya con el tipo elegido. Ahí cargás el monto (s
 
 Es tu resumen del mes:
 
-- **Disponible del mes:** lo que te queda después de tu presupuesto, los gastos fijos y los gastos variables.
+- **Disponible del mes:** lo que te queda después de tu presupuesto, los gastos fijos y los gastos variables. Si desactivás el presupuesto, este número pasa a llamarse **Balance del mes** y muestra tus ingresos menos tus gastos.
 - **Fijos del mes:** cuánto se te va en los pagos que se repiten.
 - **Gastado** e **Ingresos** del mes.
 - **Últimos 5 movimientos** y, si estás arrancando, la tarjeta **Primeros pasos** (que podés cerrar cuando quieras).
@@ -48,12 +48,14 @@ Es tu resumen del mes:
 
 **Presupuesto es tu techo mensual para gastos.** Vos elegís cuánto querés gastar como máximo en el mes y la app lo usa para calcular tu disponible. Los gastos fijos salen de ese techo; lo que sobra es la plata que tenés para el resto del mes.
 
-Además podés:
+**Es opcional:** si preferís anotar sin límite, tocá **Desactivar presupuesto**. La app deja de mostrar alertas de techo y en Inicio te muestra tu balance real (ingresos menos gastos). Lo podés volver a activar cuando quieras; si tenés reservas en metas, no te deja desactivarlo si quedarían sin cubrir.
+
+Con el presupuesto activo, además podés:
 
 - Poner **límites por categoría** (por ejemplo, Alimentos) y ver cuánto gastaste, cuánto te queda y una barra de progreso.
 - Ver un **gráfico** de cómo se reparte tu presupuesto entre gastos fijos, gastos variables y disponible (o si te pasaste).
 
-Si dejás el techo en 0, uso tu ingreso mensual o los ingresos que hayas anotado en el mes.
+Si dejás el techo en 0, uso tu ingreso mensual o los ingresos que hayas anotado en el mes. Todo esto aplica sólo con el presupuesto activo.
 
 ### Gastos fijos
 
@@ -63,6 +65,7 @@ Son los pagos que se repiten: alquiler, luz, agua, internet, suscripciones, cuot
 - Podés **confirmar el pago** cuando lo hacés o activar el **auto-post** para que se anote solo.
 - Cada gasto fijo tiene su propio recordatorio (sin aviso, el mismo día, unos días antes...).
 - Si el fijo es un ingreso recurrente, también lo podés cargar.
+- También podés crear un gasto fijo desde la tarjeta **Primeros pasos** o al terminar la guía inicial.
 
 ### Ahorros
 
@@ -87,7 +90,7 @@ Las principales están siempre a mano y con **Ver todas** se ve la lista complet
 
 Si tenés una foto del ticket, la app puede leerla directamente en tu celular:
 
-- Primero prepara la imagen y la pasa por OCR local (Tesseract.js) para sacar comercio, fecha, ítems y **total a pagar**.
+- Primero prepara la imagen en tonos de gris suave o con el color original y la pasa por OCR local (Tesseract.js) para sacar comercio, fecha, ítems y **total a pagar**. Si la primera lectura no parece confiable, reintenta con otra vista de la misma foto.
 - Si el ticket trae un **QR de KuDE**, también lo puede leer desde una foto o con la cámara en vivo; en ese caso el total y la fecha del QR tienen prioridad.
 - Como en Paraguay el IVA ya viene en el precio, comparo la suma de los ítems contra el total. Si no coincide, te lo aviso para que lo revises.
 - **Vos siempre revisás antes de guardar.** El OCR puede pifiar con papel térmico arrugado o con poca luz.
@@ -179,7 +182,7 @@ python3 tests/smoke_ocr.py
 python3 tests/smoke_qr.py
 ```
 
-Las pruebas cubren formato de montos en guaraníes, presupuestos, categorías, ahorros, OCR/QR y el flujo completo de la PWA (onboarding, navegación, botón + con selector, alta en modal, tickets, modo oscuro, cifrado, export/import, offline y estética pixel-art).
+Las pruebas cubren formato de montos en guaraníes, presupuestos (también el modo sin techo), categorías, ahorros, OCR/QR y el flujo completo de la PWA (onboarding, navegación, botón + con selector, alta en modal, tickets, modo oscuro, cifrado, export/import, offline y estética pixel-art).
 
 ### Estética y detalles
 
@@ -187,7 +190,7 @@ Las pruebas cubren formato de montos en guaraníes, presupuestos, categorías, a
 - **Fuentes:** Inter para textos, ayudas, botones y formularios (así se lee limpio), Press Start 2P para títulos y etiquetas pixel, y VT323 para montos, números y la barra inferior. Todas OFL y guardadas en `assets/fonts/`.
 - **Iconos:** 29 iconos pixel-art de 24×24 en `js/iconos.js`; se pintan en cualquier `<span data-icono="...">`. Fijos es una estrella y Ahorros una carita de cerdito cuadrada estilo Minecraft (el icono de la app instalada es esa misma carita sobre naranja).
 - **Navegación:** en el celular, barra inferior con 6 lugares (Inicio, Movimientos, «+», Presupuesto, Fijos, Ahorros); Ajustes está en el engranaje de arriba. En pantallas grandes se usa un riel lateral.
-- **Modos:** claro, oscuro o según el sistema, con cuatro paletas cálidas o color propio.
+- **Modos:** claro, oscuro o según el sistema, con cuatro paletas cálidas (**Naranja**, **Verde azulado**, **Café** y **Vino**) o color propio.
 - **Modal de alta y ayuda:** todos los diálogos son propios (nada de `confirm()` ni `prompt()` del navegador).
 
 ---

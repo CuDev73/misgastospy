@@ -267,7 +267,7 @@ export const AYUDAS = {
     titulo: 'Inicio',
     html: `<p>Tu resumen del mes de un vistazo.</p>
       <ul class="lista-ayuda">
-        <li><strong>Disponible del mes:</strong> presupuesto menos gastos fijos comprometidos y gastos variables.</li>
+        <li><strong>Disponible del mes:</strong> presupuesto menos gastos fijos comprometidos y gastos variables. Si desactivás el presupuesto, acá se muestra tu <strong>balance del mes</strong> (ingresos − gastos).</li>
         <li><strong>Gastado e ingresos:</strong> totales de los movimientos de este mes.</li>
         <li><strong>Fijos del mes:</strong> cuánto se te va en los pagos que se repiten; para verlos o editarlos entrá a <strong>Gastos fijos</strong> en la barra de abajo.</li>
         <li><strong>Últimos movimientos:</strong> los 5 registros más recientes.</li>
@@ -296,6 +296,7 @@ export const AYUDAS = {
     html: `<p>El presupuesto es el techo mensual que decidís para tus gastos. Sirve para saber cuánto podés gastar sin quedarte corto.</p>
       <ul class="lista-ayuda">
         <li><strong>Presupuesto mensual:</strong> el total disponible para el mes. Si queda en 0, se usa tu ingreso mensual.</li>
+        <li><strong>Es opcional:</strong> podés desactivarlo con el botón «Desactivar presupuesto» y anotar gastos e ingresos sin techo; en Inicio verás tu balance real del mes.</li>
         <li><strong>Gastos fijos:</strong> son pagos que se repiten (alquiler, servicios, suscripciones). Se descuentan del presupuesto tengan o no un movimiento anotado.</li>
         <li><strong>Gastos variables:</strong> los gastos del día a día que cargás en Movimientos.</li>
         <li><strong>Por categoría:</strong> límites opcionales para controlar rubros como Alimentos o Transporte.</li>
@@ -308,6 +309,7 @@ export const AYUDAS = {
         <li>Se descuentan del disponible del mes según su frecuencia.</li>
         <li>Podés confirmar el pago para registrarlo como movimiento, o activar el <strong>auto-post</strong> para que se anote solo una vez por período.</li>
         <li>Cada fijo tiene su propio recordatorio configurable.</li>
+        <li>Podés crear un gasto fijo desde el formulario de esta vista, desde <strong>Primeros pasos</strong> o al terminar la guía inicial.</li>
       </ul>`,
   },
   ahorros: {
@@ -349,8 +351,8 @@ export const AYUDAS = {
     titulo: 'Guía rápida',
     html: `<ol class="lista-ayuda">
         <li>Para anotar algo tocá el botón naranja <strong>+</strong>: elegís <strong>Egreso</strong> o <strong>Ingreso</strong> y se abre el formulario.</li>
-        <li>En <strong>Presupuesto</strong> poné el techo mensual para tus gastos. Los gastos fijos salen de ese techo.</li>
-        <li>En <strong>Gastos fijos</strong> anotá alquiler, servicios o suscripciones que se repiten todos los meses.</li>
+        <li>En <strong>Presupuesto</strong> poné el techo mensual para tus gastos (o desactivalo si preferís anotar sin límite). Los gastos fijos salen de ese techo.</li>
+        <li>En <strong>Gastos fijos</strong> anotá alquiler, servicios o suscripciones que se repiten todos los meses. También podés crearlos desde <strong>Primeros pasos</strong>.</li>
         <li>Si querés guardar para algo, creá una <strong>meta de ahorro</strong> en Ahorros.</li>
         <li>Las categorías y el resto de la configuración están en <strong>Ajustes</strong> (icono de engranaje de arriba).</li>
       </ol>`,

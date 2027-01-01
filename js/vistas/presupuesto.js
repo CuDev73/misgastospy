@@ -3,12 +3,18 @@ import { app } from '../estado.js';
 import {
   hoyISO, presupuestoMensual, comprometidoMes, movsDelMes, sumaTipo,
   obtenerCategorias, presupuestosCategoriaNormalizados, resumenPresupuestosCategoria,
+  usaPresupuesto,
 } from '../calculos.js';
 
 export function renderPresupuesto() {
   const estado = app.estado;
   const s = estado.settings || {};
   const mes = hoyISO().slice(0, 7);
+  const activo = usaPresupuesto(estado);
+  $('contenido-presupuesto')?.classList.toggle('oculto', !activo);
+  $('presupuesto-desactivado')?.classList.toggle('oculto', activo);
+  $('desactivar-presupuesto')?.classList.toggle('oculto', !activo);
+  if (!activo) return;
   const inputTotal = $('presupuesto-total');
   if (inputTotal && document.activeElement !== inputTotal) {
     ponerMonto(inputTotal, s.presupuesto || 0);

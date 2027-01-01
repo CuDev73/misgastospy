@@ -64,6 +64,13 @@
           </div>
         </div>
         <div class="campo">
+          <label class="check-linea" for="onb-presupuesto-activo">
+            <input id="onb-presupuesto-activo" type="checkbox" checked />
+            <span>Usar presupuesto mensual</span>
+          </label>
+          <p class="texto-small">Podés desactivarlo y anotar gastos sin techo; se cambia cuando quieras en Presupuesto.</p>
+        </div>
+        <div class="campo" id="onb-presupuesto-campo">
           <label for="onb-presupuesto">Presupuesto mensual para gastos (Gs, opcional)</label>
           <div class="dinero-campo">
             <input id="onb-presupuesto" class="input precio input-dinero" type="text" inputmode="numeric" autocomplete="off" placeholder="0" />
@@ -84,6 +91,7 @@
           <li><strong>Ahorros</strong><span class="texto-small">Metas para guardar; el modo reservado separa la plata del disponible.</span></li>
           <li><strong>Ajustes</strong><span class="texto-small">Perfil, categorías, apariencia, respaldo y apoyo. Entrás desde el engranaje de arriba.</span></li>
         </ul>
+        <button class="btn btn-secundario" id="onb-crear-fijo" type="button">Crear un gasto fijo ahora</button>
       </section>
 
       <section class="onboarding-paso oculto" data-onb-paso="3">
@@ -143,7 +151,7 @@
       </div>
 
       <section class="card pila">
-        <h2 class="texto-h2">Disponible del mes</h2>
+        <h2 class="texto-h2" id="kpi-podes-titulo">Disponible del mes</h2>
         <p class="monto-grande" id="kpi-podes-gastar">Gs 0</p>
         <p class="texto-small" id="kpi-podes-detalle">Presupuesto − comprometido − gastado</p>
         <div class="resumen-fijos-inicio">
@@ -178,6 +186,9 @@
           <li>Creá una <strong>meta de ahorro</strong> si querés guardar para algo.</li>
         </ol>
         <p class="texto-small">Si te trabás, tocá el botón <strong>?</strong> de cada sección para ver la ayuda.</p>
+        <div class="fila-botones">
+          <button class="btn btn-secundario" id="guia-crear-fijo" type="button">Crear gasto fijo</button>
+        </div>
       </section>
 
       <section class="card pila">
@@ -255,9 +266,18 @@
           <h1>Presupuesto</h1>
           <button class="btn-ayuda" type="button" data-ayuda="presupuesto" aria-label="Ayuda sobre Presupuesto" title="Ayuda"><span data-icono="ayuda"></span></button>
         </div>
+        <div class="acciones">
+          <button class="btn btn-secundario" id="desactivar-presupuesto" type="button">Desactivar presupuesto</button>
+        </div>
       </div>
 
-      <p class="presupuesto-explica"><strong>¿Para qué sirve?</strong> Es el techo mensual que vos elegís para tus gastos. Los gastos fijos (alquiler, luz, internet) salen de ese techo; lo que sobra es la plata disponible para el resto del mes.</p>
+      <div id="presupuesto-desactivado" class="card pila oculto">
+        <h2 class="texto-h2">Presupuesto desactivado</h2>
+        <p class="texto-small">Estás anotando gastos e ingresos sin techo mensual. En Inicio ves tu balance real del mes.</p>
+        <div class="fila-botones">
+          <button class="btn btn-primario" id="activar-presupuesto" type="button">Activar presupuesto</button>
+        </div>
+      </div>
 
       <div id="contenido-presupuesto" class="pila">
         <section class="card pila">
@@ -358,8 +378,6 @@
           <button class="btn btn-primario" id="nuevo-fijo" type="button">+ Agregar gasto fijo</button>
         </div>
       </div>
-
-      <p class="presupuesto-explica"><strong>¿Qué son?</strong> Pagos que se repiten cada mes o con otra frecuencia (alquiler, servicios, suscripciones). Se descuentan del presupuesto del mes; podés confirmar cada pago o dejar que se anote solo.</p>
 
       <div class="grid-fijos-top">
         <section class="card pila">

@@ -4,6 +4,7 @@ import { app } from '../estado.js';
 import {
   hoyISO, disponibleReal, disponibleActual, reservaTotal, resumenAhorros,
   saldoMeta, progresoMeta, restanteMeta, metaPorId, operacionesDeMeta, excesoReserva,
+  usaPresupuesto,
 } from '../calculos.js';
 
 function chipEstado(meta) {
@@ -25,7 +26,8 @@ export function renderAhorros() {
   const exceso = excesoReserva(estado);
   const alerta = $('ahorro-alerta');
   if (reservaTotal(estado) > 0 && exceso > 0) {
-    alerta.textContent = `Inconsistencia: faltan ${gs(exceso)} para cubrir las reservas. Resolvelo liberando o transformando reservas, o subiendo el presupuesto.`;
+    const pista = usaPresupuesto(estado) ? 'subiendo el presupuesto' : 'activando o subiendo el presupuesto';
+    alerta.textContent = `Inconsistencia: faltan ${gs(exceso)} para cubrir las reservas. Resolvelo liberando o transformando reservas, o ${pista}.`;
     alerta.classList.remove('oculto');
   } else {
     alerta.textContent = '';

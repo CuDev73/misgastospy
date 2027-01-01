@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   aNumero, buscarMontos, detectarTotal, detectarFecha, detectarComercio,
   detectarIva, extraerItems, evaluarCoherenciaTicket, preprocesarPixeles,
+  candidatosTotal,
 } from '../js/ocr.js';
 
 // Ticket paraguayo realista: precios con IVA incluido, códigos de barras,
@@ -164,7 +165,7 @@ test('coherencia con IVA incluido: la suma coincide con el total sin sumar IVA',
   assert.equal(malo.coherente, false);
 });
 
-test('preprocesarPixeles con Sauvola binza texto oscuro sobre fondo claro', () => {
+test('preprocesarPixeles pasa a gris con contraste suave sin binarizar', () => {
   const w = 10, h = 10;
   const data = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) {
@@ -184,4 +185,34 @@ test('preprocesarPixeles con Sauvola binza texto oscuro sobre fondo claro', () =
       assert.equal(out[j + 3], 255);
     }
   }
+});
+
+
+test('detectarTotal tolera errores de OCR y descarta TOTAL de impuestos', () => {
+  const lineas = [
+    'SUPERMARKET',
+    'T0TAL 0B: 0,41',
+    'TOTAL 7.24',
+    'CASH 7.24',
+  ];
+  assert.equal(detectarTotal(lineas), 7.24);
+  assert.equal(candidatosTotal(lineas)[0].valor, 7.24);
+  assert.equal(detectarTotal(['T0TAI A PAGAR 25.200', 'EFECTIVO 30.000']), 25200);
+});
+
+test('extraerItems acepta precios decimales chicos y descarta códigos sueltos', () => {
+  const lineas = [
+    'SUPERMARKET',
+    'FISCAL INVOICE',
+    'DESCRIPTION VALUE',
+    'PANOLINI BABY WIPES 72PC 5,29 T1',
+    'PANOLINI BABY WIPES 20PC 1.95 1',
+    'TOTAL 7.24',
+    'CASH 7.24',
+    '00237 gTURA.. =',
+  ];
+  const r = extraerItems(lineas);
+  assert.deepEqual(r.items, ['PANOLINI BABY WIPES 72PC — 5.29', 'PANOLINI BABY WIPES 20PC — 1.95']);
+  assert.equal(r.suma, 7.24);
+  assert.equal(evaluarCoherenciaTicket({ suma: r.suma, iva: 0, total: 7.24 }).coherente, true);
 });

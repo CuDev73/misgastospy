@@ -177,7 +177,7 @@ test('normalizarEstado migra onboarding: usuarios nuevos lo ven, con datos no', 
   assert.equal(explicito.settings.onboarding, false);
 });
 
-test('preprocesarPixeles pasa a gris, estira contraste y binariza', () => {
+test('preprocesarPixeles pasa a gris y estira contraste sin binarizar', () => {
   const w = 10;
   const h = 10;
   const data = new Uint8ClampedArray(w * h * 4);

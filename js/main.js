@@ -39,10 +39,15 @@ function arrancar() {
   if (auto && app.estado === sim) guardar().catch((e) => console.error('Error al guardar auto-post:', e));
   const revisar = () => revisarRecordatorios(app.estado).catch((e) => console.error('Error en recordatorios:', e));
   if (!app.estado.settings.onboarding) {
-    mostrarOnboarding(() => {
+    mostrarOnboarding((resultado) => {
       aplicarApariencia(app.estado);
       sincronizarAjustes();
-      mostrarVista(app.vistaActual);
+      if (resultado?.accion === 'fijo') {
+        mostrarVista('fijos');
+        $('nuevo-fijo')?.click();
+      } else {
+        mostrarVista(app.vistaActual);
+      }
       revisar();
     });
   } else {

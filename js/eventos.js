@@ -1010,9 +1010,14 @@ export function enlazar(alTerminarDesbloqueo) {
       elegirCategoriaSugerida('t-categoria', `${r.comercio || ''} ${r.items?.join(' ') || ''}`, 'gasto');
       actualizarCoherenciaTicket(r, qr);
       $('revision-ticket').classList.remove('oculto');
+      const avisosLectura = [];
+      if (r.total == null) avisosLectura.push('no se detectó el total');
+      else if (!r.coherente && r.items?.length) avisosLectura.push('la suma de ítems no coincide con el total');
       $('ticket-estado').textContent = qr
         ? 'Lectura OCR + QR terminada. Revisá los datos antes de guardar.'
-        : 'Lectura terminada. Revisá los datos antes de guardar.';
+        : (avisosLectura.length
+          ? `Lectura terminada; ${avisosLectura.join(' y ')}. Revisá los datos antes de guardar.`
+          : 'Lectura terminada. Revisá los datos antes de guardar.');
     } catch (err) {
       $('ticket-estado').textContent = 'No se pudo procesar la imagen en este dispositivo. Podés cargar el gasto a mano.';
       console.error(err);
@@ -1245,6 +1250,33 @@ export function enlazar(alTerminarDesbloqueo) {
       if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
   });
+  async function alternarPresupuestoActivo(activo, btn) {
+    if (btn?.disabled) return;
+    const sim = structuredClone(app.estado);
+    sim.settings.presupuestoActivo = activo;
+    if (!activo) {
+      const excesoAntes = reservaTotal(app.estado) > 0 ? excesoReserva(app.estado) : 0;
+      const excesoDespues = reservaTotal(sim) > 0 ? excesoReserva(sim) : 0;
+      if (excesoDespues > excesoAntes) {
+        return aviso(`No se puede desactivar el presupuesto: quedarían ${gs(excesoDespues)} de reservas sin cubrir.`);
+      }
+    }
+    if (btn) btn.disabled = true;
+    try {
+      await guardar(sim);
+      app.estado = sim;
+      renderPresupuesto();
+      actualizarAvisoReservas(app.estado);
+      aviso(activo ? 'Presupuesto activado.' : 'Presupuesto desactivado. Anotá gastos sin techo.');
+    } catch (err) {
+      console.error(err);
+      aviso(activo ? 'No se pudo activar el presupuesto.' : 'No se pudo desactivar el presupuesto.');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  $('desactivar-presupuesto').addEventListener('click', (e) => alternarPresupuestoActivo(false, e.currentTarget));
+  $('activar-presupuesto').addEventListener('click', (e) => alternarPresupuestoActivo(true, e.currentTarget));
   $('presupuesto-total').addEventListener('change', async (e) => {
     const nuevo = Math.max(0, parsearMonto(e.target.value));
     const sim = structuredClone(app.estado);
@@ -1408,11 +1440,34 @@ export function enlazar(alTerminarDesbloqueo) {
       aviso('No se pudo cerrar la guía.');
     }
   });
+  $('guia-crear-fijo').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    const sim = structuredClone(app.estado);
+    sim.settings.guiaCerrada = true;
+    btn.disabled = true;
+    try {
+      await guardar(sim);
+      app.estado = sim;
+      mostrarVista('fijos');
+      abrirNuevoFijo();
+    } catch (err) {
+      console.error(err);
+      aviso('No se pudo abrir el formulario de gasto fijo.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
   $('btn-guia-inicial').addEventListener('click', () => {
-    mostrarOnboarding(() => {
+    mostrarOnboarding((resultado) => {
       aplicarApariencia(app.estado);
       sincronizarAjustes();
-      mostrarVista(app.vistaActual);
+      if (resultado?.accion === 'fijo') {
+        mostrarVista('fijos');
+        abrirNuevoFijo();
+      } else {
+        mostrarVista(app.vistaActual);
+      }
     });
   });
   document.querySelectorAll('#opciones-modo button').forEach((b) => b.addEventListener('click', async () => {

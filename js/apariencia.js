@@ -1,5 +1,5 @@
 import { $, esc, pintarIconos } from './ui.js';
-import { PALETAS } from './calculos.js';
+import { PALETAS, NOMBRES_PALETA } from './calculos.js';
 import { icono } from './iconos.js';
 
 export const ICONO_SVG = icono('ahorros');
@@ -19,10 +19,16 @@ function mezclar(a, b, t) {
 export function pintarPaletas() {
   const cont = $('opciones-paleta');
   if (!cont) return;
-  cont.innerHTML = Object.entries(PALETAS).map(([p, color]) => `
-    <button class="paleta ${p === 'personalizada' ? 'paleta-personalizada' : ''}" data-paleta="${p}" type="button" title="${esc(p)}" aria-label="Paleta ${esc(p)}">
-      ${color ? `<span style="background:${color}"></span>` : '<span class="paleta-mezcla"><i style="background:#e85d04"></i><i style="background:#f0a500"></i><i style="background:#237a3b"></i><i style="background:#bd2f25"></i></span>'}
-    </button>`).join('');
+  cont.innerHTML = Object.entries(PALETAS).map(([p, color]) => {
+    const nombre = NOMBRES_PALETA[p] || p;
+    return `
+    <button class="paleta ${p === 'personalizada' ? 'paleta-personalizada' : ''}" data-paleta="${p}" type="button" title="${esc(nombre)}" aria-label="Paleta ${esc(nombre)}">
+      ${color
+        ? `<span class="paleta-color" style="background:${color}"></span>`
+        : '<span class="paleta-color paleta-mezcla"><i style="background:#e85d04"></i><i style="background:#f0a500"></i><i style="background:#237a3b"></i><i style="background:#bd2f25"></i></span>'}
+      <span class="paleta-nombre">${esc(nombre)}</span>
+    </button>`;
+  }).join('');
 }
 
 export function aplicarApariencia(estado) {

@@ -15,14 +15,21 @@ export const REGLAS = [
   [/alquiler|alquileres|luz|ande|agua|essap|internet|gas|condominio|expensas|municipalidad|recoleccion|alumbrado/i, 'Hogar'],
   [/curso|colegio|escuela|instituto|universidad|academia|libro|matricula|capacitacion/i, 'Educación'],
 ];
-// Paletas cálidas de estilo pixel-art. El nombre se conserva por compatibilidad
-// con los datos guardados; el color se aplica en js/apariencia.js.
+// Paletas cálidas de estilo pixel-art. La clave se conserva por compatibilidad
+// con los datos guardados; el nombre visible y el color viven acá y en apariencia.js.
 export const PALETAS = {
   quixotic: '#e85d04',
   petroleo: '#1d7a6b',
   grafito: '#5b4636',
   vino: '#a52a3a',
   personalizada: null,
+};
+export const NOMBRES_PALETA = {
+  quixotic: 'Naranja',
+  petroleo: 'Verde azulado',
+  grafito: 'Café',
+  vino: 'Vino',
+  personalizada: 'Personalizada',
 };
 
 export function hoyISO() {
@@ -60,7 +67,7 @@ export function estadoInicial() {
   return {
     settings: {
       nombre: 'Mis gastos', modo: 'claro', paleta: 'quixotic', acento: '#e85d04',
-      icono: null, presupuesto: 0, presupuestosCategoria: {}, pin: null,
+      icono: null, presupuesto: 0, presupuestoActivo: true, presupuestosCategoria: {}, pin: null,
       usuario: '', ingresoMensual: 0, onboarding: false, guiaCerrada: false,
     },
     movimientos: [],
@@ -78,6 +85,7 @@ export function normalizarEstado(datos) {
   if (!settings.presupuestosCategoria || typeof settings.presupuestosCategoria !== 'object' || Array.isArray(settings.presupuestosCategoria)) {
     settings.presupuestosCategoria = {};
   }
+  settings.presupuestoActivo = settings.presupuestoActivo !== false;
   const estado = {
     settings,
     movimientos: Array.isArray(datos.movimientos) ? datos.movimientos : [],
@@ -337,10 +345,24 @@ export function reservaTotal(estado) {
 }
 
 /**
- * Presupuesto efectivo del mes: el configurado en Ajustes; si está en 0,
+ * El presupuesto mensual es opcional: si la persona lo desactiva, la app
+ * registra movimientos sin techo y el balance sale de los movimientos reales.
+ */
+export function usaPresupuesto(estado) {
+  return estado?.settings?.presupuestoActivo !== false;
+}
+
+export function balanceDelMes(estado, mes = hoyISO().slice(0, 7)) {
+  const movs = movsDelMes(estado, mes);
+  return sumaTipo(movs, 'ingreso') - sumaTipo(movs, 'gasto');
+}
+
+/**
+ * Presupuesto efectivo del mes: el configurado; si está en 0,
  * se usa el ingreso mensual configurado o los ingresos registrados en el mes.
  */
 export function presupuestoMensual(estado, mes = hoyISO().slice(0, 7)) {
+  if (!usaPresupuesto(estado)) return 0;
   const p = Number(estado.settings?.presupuesto || 0);
   if (p > 0) return p;
   const configurado = Number(estado.settings?.ingresoMensual || 0);
@@ -438,6 +460,7 @@ export function recordatoriosFijos(estado, hoy = hoyISO()) {
 }
 
 export function disponibleActual(estado, mes = hoyISO().slice(0, 7)) {
+  if (!usaPresupuesto(estado)) return balanceDelMes(estado, mes);
   const presupuesto = presupuestoMensual(estado, mes);
   const comprometido = comprometidoMes(estado, mes);
   const gastosVariables = sumaTipo(movsDelMes(estado, mes).filter((m) => !m.recurrenteId), 'gasto');

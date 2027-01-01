@@ -23,6 +23,12 @@ with sync_playwright() as p:
     assert page.input_value("#onb-ingreso") == "1.000.000", page.input_value("#onb-ingreso")
     assert page.input_value("#onb-presupuesto") == "800.000", page.input_value("#onb-presupuesto")
     assert "80 %" in page.inner_text("#onb-presupuesto-ayuda")
+    assert page.is_checked("#onb-presupuesto-activo")
+    page.uncheck("#onb-presupuesto-activo")
+    assert page.is_hidden("#onb-presupuesto-campo")
+    page.check("#onb-presupuesto-activo")
+    assert page.is_visible("#onb-presupuesto-campo")
+    assert page.input_value("#onb-presupuesto") == "800.000", page.input_value("#onb-presupuesto")
     page.click("#onb-siguiente")
     page.click("#onb-siguiente")
     assert page.is_visible('[data-onb-paso="3"]')
@@ -34,9 +40,9 @@ with sync_playwright() as p:
       const db = await new Promise(r=>{const q=indexedDB.open('gastos-local',1);q.onsuccess=()=>r(q.result)});
       const reg = await new Promise(r=>{const q=db.transaction('estado','readonly').objectStore('estado').get('principal');q.onsuccess=()=>r(q.result)});
       const s = reg.datos.settings;
-      return s.usuario === 'Ana' && s.ingresoMensual === 1000000 && s.presupuesto === 800000 && s.onboarding === true;
+      return s.usuario === 'Ana' && s.ingresoMensual === 1000000 && s.presupuesto === 800000 && s.presupuestoActivo === true && s.onboarding === true;
     }""")
-    print("OK onboarding 4 pasos: nombre + ingreso formateado + presupuesto sugerido 80% + metas + se guarda")
+    print("OK onboarding 4 pasos: nombre + ingreso formateado + presupuesto sugerido 80% (opcional) + metas + se guarda")
 
     # Inicio limpio: sin botones repetidos y con Primeros pasos que se puede cerrar
     page.wait_for_selector("#vista-panel:not(.oculto)")
@@ -44,6 +50,7 @@ with sync_playwright() as p:
     guia_texto = page.inner_text("#panel-guia").lower()
     assert "botón naranja" in guia_texto and "egreso" in guia_texto and "ingreso" in guia_texto, guia_texto
     assert page.locator('#panel-guia button:has-text("Cargar")').count() == 0
+    assert page.is_visible("#guia-crear-fijo") and "gasto fijo" in page.inner_text("#guia-crear-fijo").lower()
     assert page.locator("#vista-panel >> text=Ver presupuesto").count() == 0
     assert page.locator("#vista-panel >> text=Ver gastos fijos").count() == 0
     assert page.locator("#vista-panel h2", has_text="Ingresos").count() == 1
@@ -64,6 +71,7 @@ with sync_playwright() as p:
             assert page.is_visible("#presupuesto-ir-fijos") and page.is_hidden("#aj-presupuesto")
         if vista == "fijos":
             assert page.is_visible("#nuevo-fijo") and page.is_visible("#lista-recurrentes")
+            assert page.locator("#vista-fijos .presupuesto-explica").count() == 0
         if vista == "ahorros":
             # La explicacion vive en el icono de ayuda global (modal), no en una tarjeta fija.
             assert page.locator("#ayuda-metas").count() == 0
@@ -177,7 +185,9 @@ with sync_playwright() as p:
     # Presupuesto como apartado propio: techo total + presupuesto por categoria
     page.click('.barra-inferior [data-vista="presupuesto"]')
     assert page.is_visible("#vista-presupuesto")
-    assert "¿para qué sirve?" in page.inner_text("#vista-presupuesto").lower()
+    assert page.locator("#vista-presupuesto .presupuesto-explica").count() == 0
+    assert page.is_hidden("#presupuesto-desactivado")
+    assert page.is_visible("#desactivar-presupuesto")
     page.fill("#presupuesto-total", "300000")
     assert page.input_value("#presupuesto-total") == "300.000", page.input_value("#presupuesto-total")
     page.locator("#presupuesto-total").dispatch_event("change")
@@ -215,6 +225,33 @@ with sync_playwright() as p:
     assert "Gs 12.500" in page.inner_text("#presupuesto-resumen-variable")
     assert "Gs 37.500" in page.inner_text("#presupuesto-resumen-disponible")
     print("OK Presupuesto propio: techo total, resumen del mes y presupuestos por categoria (crear/editar/quitar)")
+
+    # Presupuesto opcional: desactivarlo oculta el techo y en Inicio muestra el balance real
+    page.click("#desactivar-presupuesto")
+    page.wait_for_selector("#presupuesto-desactivado:not(.oculto)")
+    assert page.is_hidden("#contenido-presupuesto")
+    assert page.is_hidden("#desactivar-presupuesto")
+    assert page.evaluate("""async () => {
+      const db = await new Promise(r=>{const q=indexedDB.open('gastos-local',1);q.onsuccess=()=>r(q.result)});
+      const reg = await new Promise(r=>{const q=db.transaction('estado','readonly').objectStore('estado').get('principal');q.onsuccess=()=>r(q.result)});
+      return reg.datos.settings.presupuestoActivo === false;
+    }""")
+    page.click('.barra-inferior [data-vista="panel"]')
+    assert page.inner_text("#kpi-podes-titulo").strip().lower() == "balance del mes"
+    detalle_balance = page.inner_text("#kpi-podes-detalle")
+    assert "Ingresos Gs 0 − gastos Gs 12.500" in detalle_balance, detalle_balance
+    assert "Gs -12.500" in page.inner_text("#kpi-podes-gastar"), page.inner_text("#kpi-podes-gastar")
+    page.click('.barra-inferior [data-vista="movimientos"]')
+    page.click('#tabs-mov [data-tab-mov="resumen"]')
+    proyeccion = page.inner_text("#proyeccion-resumen")
+    assert "Configurá un presupuesto" not in proyeccion and "saldo estimado" in proyeccion.lower(), proyeccion
+    page.click('.barra-inferior [data-vista="presupuesto"]')
+    page.click("#activar-presupuesto")
+    page.wait_for_selector("#contenido-presupuesto:not(.oculto)")
+    assert page.is_hidden("#presupuesto-desactivado")
+    assert page.is_visible("#desactivar-presupuesto")
+    assert "Gs 37.500" in page.inner_text("#presupuesto-resumen-disponible")
+    print("OK presupuesto opcional: desactivar/activar y balance real del mes en Inicio")
 
     # Inicio muestra los fijos del mes y el disponible con ellos descontados
     page.click('.barra-inferior [data-vista="panel"]')
@@ -316,6 +353,11 @@ with sync_playwright() as p:
     assert page.get_attribute("html", "data-modo") == "oscuro"
     assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ok').trim().toLowerCase()") == "#a6e86b"
     page.click('#abrir-ajustes')
+    paletas_texto = page.inner_text("#opciones-paleta").lower()
+    for nombre_paleta in ["naranja", "verde azulado", "café", "vino", "personalizada"]:
+        assert nombre_paleta in paletas_texto, (nombre_paleta, paletas_texto)
+    assert page.get_attribute('.paleta[data-paleta="quixotic"]', "aria-label") == "Paleta Naranja"
+    assert page.locator('#opciones-paleta .paleta-nombre').count() == 5
     page.click('.paleta[data-paleta="vino"]')
     assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().toLowerCase()") == "#c46e6f"
     page.fill("#aj-nombre", "Control")
@@ -388,6 +430,37 @@ with sync_playwright() as p:
     page.click("#guardar-manual")
     page.wait_for_selector("text=coincide con un fijo auto-posteado")
     print("OK alerta de duplicado por monto+fecha+comercio")
+
+    # Crear gasto fijo desde onboarding y desde Primeros pasos (contexto limpio)
+    ctx2 = browser.new_context(viewport={"width": 390, "height": 844})
+    page2 = ctx2.new_page()
+    errores2 = []
+    page2.on("pageerror", lambda e: errores2.append(f"pageerror: {e}"))
+    page2.on("console", lambda m: errores2.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
+    page2.goto(URL, wait_until="networkidle")
+    page2.wait_for_selector("#onboarding:not(.oculto)")
+    page2.click("#onb-siguiente")
+    page2.click("#onb-siguiente")
+    assert page2.is_visible("#onb-crear-fijo")
+    page2.click("#onb-crear-fijo")
+    page2.wait_for_selector("#panel-fijo:not(.oculto)")
+    assert page2.is_visible("#vista-fijos")
+    assert "nuevo gasto fijo" in page2.inner_text("#titulo-fijo").lower()
+    page2.click("#cerrar-fijo")
+    page2.click('.barra-inferior [data-vista="panel"]')
+    assert page2.is_visible("#panel-guia")
+    page2.click("#guia-crear-fijo")
+    page2.wait_for_selector("#panel-fijo:not(.oculto)")
+    assert page2.is_visible("#vista-fijos")
+    assert "nuevo gasto fijo" in page2.inner_text("#titulo-fijo").lower()
+    assert page2.evaluate("""async () => {
+      const db = await new Promise(r=>{const q=indexedDB.open('gastos-local',1);q.onsuccess=()=>r(q.result)});
+      const reg = await new Promise(r=>{const q=db.transaction('estado','readonly').objectStore('estado').get('principal');q.onsuccess=()=>r(q.result)});
+      return reg.datos.settings.onboarding === true && reg.datos.settings.guiaCerrada === true;
+    }""")
+    assert not errores2, errores2
+    ctx2.close()
+    print("OK crear gasto fijo desde onboarding y desde Primeros pasos")
 
     print("ERRORES DE CONSOLA:", errores if errores else "ninguno")
     assert not errores, errores
